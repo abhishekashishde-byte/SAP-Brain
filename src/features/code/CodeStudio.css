@@ -246,3 +246,19 @@
   .cs-pane{padding:16px}
   .cs-newprog{padding:20px 16px}
 }
+
+/* client details */
+.cs-clean{border:1px solid var(--rule2);border-radius:8px;padding:10px 12px;margin-top:12px;background:var(--ink)}
+.cs-clean h3{font:600 14px var(--cond);margin:0}
+.cs-reps{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.cs-reps label{display:flex;gap:8px;align-items:baseline;cursor:pointer}
+.cs-reps code{white-space:pre-wrap}
+.cs-cleanbar{border:1px solid #4a3d1f;background:#1e1a10;border-radius:7px;padding:9px 10px}
+.cs-cleanbar p{margin:0 0 7px;font-size:12.5px;color:#e8d6a8;line-height:1.4}
+.cs-cleanrun{list-style:none;padding:0;margin:12px 0 0}
+.cs-cleanrun li{border-top:1px solid var(--rule);padding:9px 0}
+.cs-cleanrun-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.cs-cleanrun-head strong{font-weight:600;font-size:13.5px}
+.cs-bad{color:var(--v-retire)}
+.cs-info{border:1px solid #2c4a3a;background:#0f1f17;color:#bfe8cf;border-radius:6px;padding:9px 12px;font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.cs-info button{background:none;border:0;color:inherit;cursor:pointer}

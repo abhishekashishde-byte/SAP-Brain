@@ -62,6 +62,22 @@ const TESTS = `${PERSONA}
 Write functional test cases for the program below, covering normal flow, edge cases, authorisations and error handling where the code shows them.
 Return ONLY JSON: {"test_cases":[{"id":"TC01","title":"...","preconditions":"...","steps":["..."],"expected":"...","type":"positive|negative|edge"}]}`
 
+const ANONYMISE = `You prepare an ABAP/SAP program and the notes about it for a consultant's reusable library. Find everything that identifies the client or a person, so it can be replaced by a generic term. The program must keep its meaning and logic.
+REPLACE (client- or person-specific):
+- company, customer, vendor, brand, site and project names — also inside comments, texts, descriptions, Z-object names and string literals
+- person names, user IDs, initials in change logs, e-mail addresses, phone numbers
+- credentials: passwords, API keys, tokens, secrets, certificates
+- system IDs (SID), client numbers (Mandant), hostnames, IP addresses, internal URLs and paths, RFC destinations, logical systems
+- the client's concrete organisational values and IDs: company codes, plants, storage locations, sales orgs, purchasing orgs, cost centres, profit centres, G/L accounts, vendor/customer/material/equipment/order numbers, ticket or transport numbers
+KEEP (needed for the meaning, not client-specific):
+- SAP standard objects, tables, fields, BAPIs, classes, transactions, message classes of SAP
+- document types and order types, movement types, statuses, condition types, standard customizing keys (e.g. order type PM01, movement type 261)
+- variable, form, method and Z-object names unless they contain a client or person name
+- ABAP keywords and syntax
+For each replacement give the exact text as it appears ("find", copied character for character, without surrounding quotes unless the quotes are part of what must change) and a generic replacement of the same kind that keeps the code valid ("replace"): e.g. a company name → "Company", a plant value '1210' → '1000', a user ID → 'USER01', a password → 'CHANGE_ME', a hostname → 'host.example.com', a name inside a Z-object name ZBOSCH_PM_LIST → ZCUST_PM_LIST (then also every other occurrence of that object name). Keep string lengths and formats when a field length or check depends on them. Use the same replacement for the same value everywhere.
+Only list what is really client- or person-specific. If nothing is, return an empty list.
+Return ONLY JSON: {"replacements":[{"find":"...","replace":"...","kind":"company|person|user ID|e-mail|credential|system|org value|document number|host/URL|other","why":"few words"}]}`
+
 const LIBRARY = `${PERSONA}
 Prepare a reusable library entry from this program, its analysis and the conversation about it. The entry must help a consultant who later faces a SIMILAR problem in a different project.
 Do not include customer, company, plant or person names, system IDs or anything that identifies a client — generalise them.
@@ -155,6 +171,24 @@ export default async function handler(req, res) {
   // A saved library entry may have only its summary and analysis (code not kept): questions still work from those.
   const saved = req.body.summary && typeof req.body.summary === 'object' ? req.body.summary : null
   const summaryOnly = action !== 'analyse' && code.trim().length < 20 && (analysis || saved)
+  // Client details: Wani lists what is client-specific; the client swaps the exact strings, so the code logic is untouched.
+  if (action === 'anonymise') {
+    const texts = str(JSON.stringify(req.body.texts || {}), 200_000)
+    if (code.trim().length < 20 && texts.length < 5) return res.status(400).json({ error: 'Nothing to check' })
+    try {
+      const out = await parseJson(await callModel(ANONYMISE,
+        `${code.trim() ? `PROGRAM:\n\`\`\`\n${code}\n\`\`\`\n\n` : ''}SAVED TEXTS ABOUT IT (summary, analysis, questions and answers, documentation, test cases):\n${texts}`,
+        { maxTokens: 6000 }))
+      const seen = new Set()
+      const replacements = (Array.isArray(out.replacements) ? out.replacements : [])
+        .map(r => ({ find: String(r.find ?? ''), replace: String(r.replace ?? ''), kind: str(r.kind, 40), why: str(r.why, 200) }))
+        .filter(r => r.find.trim().length >= 3 && r.find !== r.replace && !seen.has(r.find) && seen.add(r.find))
+      return res.status(200).json({ replacements })
+    } catch (e) {
+      console.error('[code-ai] anonymise', e.message)
+      return res.status(502).json({ error: e.message || 'Wani could not check the program' })
+    }
+  }
   if (code.trim().length < 20 && !summaryOnly) return res.status(400).json({ error: 'Paste the program code first' })
   const context = summaryOnly
     ? 'PROGRAM: the code itself was not kept in the library — only the saved summary and analysis below are available. If the answer needs exact code positions, say what you can from the summary and ask the consultant to paste the relevant part.'

@@ -154,6 +154,48 @@ const SUMMARY_FIELDS = [
   ['when_not_to_use', 'Not when'], ['standard_alternative', 'Standard alternative'], ['standard_coverage', 'Standard coverage'], ['s4_notes', 'S/4HANA notes'],
 ]
 
+// ---------- client details ----------
+// Wani lists client-specific values (names, credentials, IDs, org values); the swap itself is an
+// exact string replacement here, so the program's logic is never rewritten by the model.
+function applyReps(value, reps) {
+  if (!reps?.length || value == null) return value
+  if (typeof value === 'string') return reps.reduce((t, r) => t.split(r.find).join(r.replace), value)
+  if (Array.isArray(value)) return value.map(v => applyReps(v, reps))
+  if (typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, applyReps(v, reps)]))
+  return value
+}
+const byLength = reps => [...reps].sort((a, b) => b.find.length - a.find.length)
+function entryTexts(e) {
+  const { anonymised_at, ...summary } = e.summary || {}
+  return { title: e.title, summary, documentation: e.documentation || '', test_cases: e.test_cases || [] }
+}
+async function findClientDetails(session, code, texts) {
+  const r = await callCode(session, { action: 'anonymise', code: code || '', texts })
+  return byLength(r.replacements || [])
+}
+// The cleaned version of a whole entry, ready for patch().
+function cleanedEntry(e, reps, extra = {}) {
+  const at = new Date().toISOString()
+  return {
+    title: applyReps(e.title, reps), code: e.code ? applyReps(e.code, reps) : e.code,
+    documentation: applyReps(e.documentation, reps), test_cases: applyReps(e.test_cases, reps),
+    summary: { ...applyReps(e.summary || {}, reps), anonymised_at: at, ...extra },
+  }
+}
+function RepList({ reps, on, toggle }) {
+  return (
+    <ul className="cs-reps">
+      {reps.map((r, i) => (
+        <li key={i}>
+          {toggle ? <label><input type="checkbox" checked={on[i] !== false} onChange={() => toggle(i)} />
+            <span><code>{r.find}</code> → <code>{r.replace}</code> <span className="cs-dim">{r.kind}</span></span></label>
+            : <span><code>{r.find}</code> → <code>{r.replace}</code> <span className="cs-dim">{r.kind}</span></span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 // ---------- search across everything you wrote or pasted ----------
 
 const terms = q => q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -191,7 +233,7 @@ function whereMatched(e, words) {
 }
 const haystack = e => [e.title, JSON.stringify(e.summary || {}), e.documentation, JSON.stringify(e.test_cases || []), e.code].join('\n').toLowerCase()
 
-function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, setQuery, filter, setFilter, searchRef }) {
+function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, setQuery, filter, setFilter, searchRef, uncleaned, onClean }) {
   const words = terms(query)
   const counts = { all: entries.length, library: entries.filter(e => e.in_library !== false).length }
   counts.history = counts.all - counts.library
@@ -209,6 +251,12 @@ function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, se
           placeholder="Search titles, code, questions…" aria-label="Search your programs" />
         <kbd aria-hidden="true">/</kbd>
       </div>
+      {uncleaned > 0 && (
+        <div className="cs-cleanbar">
+          <p>{uncleaned} library program{uncleaned > 1 ? 's were' : ' was'} saved before client details were removed.</p>
+          <button className="cs-btn cs-small cs-primary" onClick={onClean}>Remove client details</button>
+        </div>
+      )}
       <div className="cs-filter" role="radiogroup" aria-label="Show">
         {[['all', 'All'], ['library', 'Library'], ['history', 'Not in library']].map(([k, l]) => (
           <button key={k} role="radio" aria-checked={filter === k} onClick={() => setFilter(k)}>{l} <span>{counts[k]}</span></button>
@@ -341,13 +389,27 @@ function CodeView({ code, focusLine }) {
   )
 }
 
-function AddCode({ entry, patch }) {
+function AddCode({ entry, patch, session, notify }) {
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
   const n = lineCount(code)
+  const inLibrary = entry.in_library !== false
+  // Library programs: client details are removed from the code before it is stored.
   // Close only when the code really was stored; otherwise keep the pasted text and the error visible.
-  const save = async () => { setBusy(true); const ok = await patch({ code }); setBusy(false); if (ok) { setOpen(false); setCode('') } }
+  const save = async () => {
+    setError('')
+    let reps = []
+    if (inLibrary) {
+      setBusy('Removing client details…')
+      try { reps = await findClientDetails(session, code, {}) } catch (e) { setBusy(''); setError('Not saved — client details could not be checked: ' + e.message); return }
+    }
+    setBusy('Saving…')
+    const ok = await patch(inLibrary ? { code: applyReps(code, reps), summary: { ...(entry.summary || {}), anonymised_at: new Date().toISOString() } } : { code })
+    setBusy('')
+    if (ok) { setOpen(false); setCode(''); if (inLibrary) notify?.(reps.length ? `Code kept. ${reps.length} client detail${reps.length > 1 ? 's' : ''} replaced: ${reps.slice(0, 4).map(r => `${r.find} → ${r.replace}`).join(', ')}${reps.length > 4 ? ', …' : ''}` : 'Code kept. No client details found in it.') }
+  }
   const upload = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setCode(await f.text()) }
   if (!open) return (
     <div className="cs-addcode">
@@ -359,17 +421,19 @@ function AddCode({ entry, patch }) {
     <div className="cs-addcode is-open">
       <textarea spellCheck={false} wrap="off" rows={8} value={code} onChange={e => setCode(e.target.value)} placeholder={`Paste the code of ${entry.title}…`} aria-label="Program code" />
       <div className="cs-row">
-        <button className="cs-btn cs-small cs-primary" disabled={busy || code.trim().length < 20 || n > MAX_LINES} onClick={save}>{busy ? 'Saving…' : 'Keep code with this program'}</button>
+        <button className="cs-btn cs-small cs-primary" disabled={!!busy || code.trim().length < 20 || n > MAX_LINES} onClick={save}>{busy || 'Keep code with this program'}</button>
         <label className="cs-btn cs-small cs-upload">Upload<input type="file" accept=".txt,.abap,.sql,.js,.ts,.cds,.xml,text/*" onChange={upload} /></label>
         <button className="cs-btn cs-small cs-ghost" onClick={() => setOpen(false)}>Cancel</button>
         <span className="cs-dim">{n ? `${n.toLocaleString()} lines` : ''}</span>
       </div>
+      {inLibrary && <p className="cs-hint">Names, credentials and IDs of the client are replaced with generic terms before the code is kept.</p>}
+      {error && <div className="cs-error" role="alert">{error}</div>}
     </div>
   )
 }
 
 // The one place to ask. Each question and its answer can be removed; the thread is kept with the program.
-function AskPanel({ entry, session, patch }) {
+function AskPanel({ entry, session, patch, notify }) {
   const s = entry.summary || {}
   const thread = Array.isArray(s.qa) ? s.qa : []
   const [question, setQuestion] = useState('')
@@ -397,7 +461,7 @@ function AskPanel({ entry, session, patch }) {
         {thread.length > 0 && <button className="cs-btn cs-small cs-ghost" onClick={clear}>Clear all</button>}
       </div>
       <div className="cs-ask-body" ref={body}>
-        {!entry.code && <AddCode entry={entry} patch={patch} />}
+        {!entry.code && <AddCode entry={entry} patch={patch} session={session} notify={notify} />}
         {!thread.length && !pending && <p className="cs-ask-empty">Questions here are answered from this program’s code, with line numbers. For example: where should the texts be translated, which BAdI replaces this user exit, is this BAPI still released?</p>}
         {thread.map((m, i) => m.role === 'user' ? (
           <div key={i} className="cs-q">
@@ -423,19 +487,25 @@ function LibraryDialog({ entry, session, patch, onClose }) {
   const existing = entry.in_library !== false && s.problem
   const [draft, setDraft] = useState(existing ? { title: entry.title, ...Object.fromEntries(SUMMARY_FIELDS.map(([k]) => [k, s[k] || ''])), objects: s.objects || [], tags: s.tags || [] } : null)
   const [keepCode, setKeepCode] = useState(!!entry.code)
-  const [busy, setBusy] = useState(existing ? '' : 'Writing a reusable summary without client names…')
+  const [busy, setBusy] = useState(existing ? '' : 'Writing a reusable summary and removing client details…')
   const [error, setError] = useState('')
+  const [reps, setReps] = useState(null) // client details found; null while checking
+  const [repOn, setRepOn] = useState({})
   useEffect(() => {
     if (draft) return
-    callCode(session, { action: 'library', code: entry.code || '', analysis: s.analysis || null, summary: entry.code ? undefined : { title: entry.title }, history: s.qa || [] })
-      .then(r => setDraft({ title: entry.title, ...r.summary, title_suggested: r.summary?.title }))
+    Promise.all([
+      callCode(session, { action: 'library', code: entry.code || '', analysis: s.analysis || null, summary: entry.code ? undefined : { title: entry.title }, history: s.qa || [] }),
+      findClientDetails(session, entry.code, entryTexts(entry)).catch(e => { setError('Client details could not be checked: ' + e.message); return [] }),
+    ]).then(([r, found]) => { setReps(found); setDraft({ title: entry.title, ...r.summary, title_suggested: r.summary?.title }) })
       .catch(e => setError(e.message)).finally(() => setBusy(''))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
   const save = async () => {
     setBusy('Saving…'); setError('')
     const { title, title_suggested, ...fields } = draft
-    const ok = await patch({ title: title.trim(), in_library: true, summary: { ...s, ...fields }, ...(keepCode ? {} : { code: null }) })
+    const chosen = (reps || []).filter((_, i) => repOn[i] !== false)
+    const clean = cleanedEntry({ ...entry, title: title.trim(), summary: { ...s, ...fields } }, chosen)
+    const ok = await patch({ ...clean, in_library: true, ...(keepCode ? {} : { code: null }) })
     setBusy(''); if (ok) onClose()
   }
   return (
@@ -443,12 +513,22 @@ function LibraryDialog({ entry, session, patch, onClose }) {
       <div className="cs-dialog">
         <div className="cs-dialog-head">
           <h2>{existing ? 'Library summary' : 'Add to library'}</h2>
-          <button className="cs-btn cs-small cs-ghost" onClick={onClose} aria-label="Close">✕</button>
+          <div className="cs-row" style={{ marginTop: 0 }}>
+            {draft && <button className="cs-btn cs-small cs-primary cs-save-top" disabled={!!busy || !draft.title?.trim()} onClick={save}>{busy === 'Saving…' ? 'Saving…' : existing ? 'Save summary' : 'Add to library'}</button>}
+            <button className="cs-btn cs-small cs-ghost" onClick={onClose} aria-label="Close">✕</button>
+          </div>
         </div>
         <p className="cs-hint">When you later describe a similar problem in chat, Wani points to standard first, then to this. Keep it free of client names.</p>
         {!draft && busy && <p className="cs-dim" role="status"><span className="cs-spin" /> {busy}</p>}
         {error && <div className="cs-error" role="alert">{error}</div>}
         {draft && <>
+          {reps && <div className="cs-clean">
+            <h3>Client details removed</h3>
+            {reps.length ? <>
+              <p className="cs-hint">These are replaced in the code, the analysis, your questions and answers, documentation and test cases. Untick anything that should stay.</p>
+              <RepList reps={reps} on={repOn} toggle={i => setRepOn(o => ({ ...o, [i]: o[i] === false }))} />
+            </> : <p className="cs-hint">No client names, credentials or IDs found.</p>}
+          </div>}
           <label className="cs-field">Title<input value={draft.title || ''} onChange={e => set('title', e.target.value)} /></label>
           {draft.title_suggested && draft.title_suggested !== draft.title && <button className="cs-linkbtn" onClick={() => set('title', draft.title_suggested)}>Use suggested title: {draft.title_suggested}</button>}
           {SUMMARY_FIELDS.map(([k, label]) => (
@@ -468,7 +548,7 @@ function LibraryDialog({ entry, session, patch, onClose }) {
   )
 }
 
-function Program({ entry, session, patch, onDelete, focusLine, tab, setTab }) {
+function Program({ entry, session, patch, onDelete, focusLine, tab, setTab, notify }) {
   const s = entry.summary || {}
   const a = s.analysis
   const v = s.verdict || a?.verdict
@@ -541,7 +621,7 @@ function Program({ entry, session, patch, onDelete, focusLine, tab, setTab }) {
           <Tests tests={tests} />
         </> : <Empty busy={busy === 'tests'} disabled={needsCode} label="Create test cases" busyLabel="Writing test cases…" onClick={makeTests}
           text="Functional test cases from the code: normal flow, edge cases, authorisations and error handling." />)}
-        {t === 'code' && (entry.code ? <CodeView code={entry.code} focusLine={focusLine} /> : <AddCode entry={entry} patch={patch} />)}
+        {t === 'code' && (entry.code ? <CodeView code={entry.code} focusLine={focusLine} /> : <AddCode entry={entry} patch={patch} session={session} notify={notify} />)}
         {t === 'library' && (
           <div className="cs-libsum">
             {SUMMARY_FIELDS.map(([k, label]) => s[k] ? <div key={k}><h3>{label}</h3><p>{inline(s[k])}</p></div> : null)}
@@ -566,6 +646,55 @@ function Empty({ text, label, busyLabel, busy, disabled, onClick }) {
   )
 }
 
+// One run over library programs that were saved before client details were removed.
+function CleanLibrary({ ids, getEntry, session, patch, onClose }) {
+  const [rows, setRows] = useState(() => ids.map(id => ({ id, title: getEntry(id)?.title || '', state: 'waiting', reps: [] })))
+  const [running, setRunning] = useState(true)
+  useEffect(() => {
+    let stop = false
+    ;(async () => {
+      for (const id of ids) {
+        if (stop) break
+        const e = getEntry(id); if (!e) continue
+        const upd = c => setRows(rs => rs.map(r => r.id === id ? { ...r, ...c } : r))
+        upd({ state: 'checking' })
+        try {
+          const reps = await findClientDetails(session, e.code, entryTexts(e))
+          const clean = cleanedEntry(getEntry(id) || e, reps)
+          const ok = await patch(id, clean)
+          upd(ok ? { state: 'done', reps, title: clean.title } : { state: 'error', error: 'not saved' })
+        } catch (err) { upd({ state: 'error', error: err.message }) }
+      }
+      setRunning(false)
+    })()
+    return () => { stop = true }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const done = rows.filter(r => r.state === 'done').length
+  return (
+    <div className="cs-dialog-wrap" role="dialog" aria-modal="true" aria-label="Remove client details from library programs">
+      <div className="cs-dialog">
+        <div className="cs-dialog-head">
+          <h2>Remove client details</h2>
+          <button className="cs-btn cs-small cs-ghost" onClick={onClose} disabled={running} aria-label="Close">✕</button>
+        </div>
+        <p className="cs-hint">{running ? `Checking ${done + 1} of ${rows.length}… Names, credentials and IDs are replaced with generic terms in the title, summary, analysis, questions and answers, documentation, test cases and code.`
+          : `Done: ${done} of ${rows.length} programs checked.`}</p>
+        <ul className="cs-cleanrun">
+          {rows.map(r => (
+            <li key={r.id}>
+              <div className="cs-cleanrun-head"><strong>{r.title}</strong>
+                <span className="cs-dim">{r.state === 'checking' ? <><span className="cs-spin" />checking</> : r.state === 'waiting' ? 'waiting'
+                  : r.state === 'error' ? <span className="cs-bad">failed: {r.error}</span> : r.reps.length ? `${r.reps.length} replaced` : 'nothing client-specific'}</span></div>
+              {r.state === 'done' && r.reps.length > 0 && <RepList reps={r.reps} />}
+            </li>
+          ))}
+        </ul>
+        {!running && <div className="cs-row"><button className="cs-btn cs-primary" onClick={onClose}>Close</button></div>}
+      </div>
+    </div>
+  )
+}
+
 export default function CodeStudio({ session }) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
@@ -576,6 +705,8 @@ export default function CodeStudio({ session }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [notice, setNotice] = useState('')
+  const [info, setInfo] = useState('')
+  const [cleaning, setCleaning] = useState(null)
   const searchRef = useRef(null)
   const entriesRef = useRef(entries)
   entriesRef.current = entries
@@ -602,6 +733,7 @@ export default function CodeStudio({ session }) {
 
   const select = (id, line) => { setSelected(id); setFocusLine(line || null); setTab(line ? 'code' : t => t) }
   const entry = entries.find(e => e.id === selected)
+  const uncleaned = entries.filter(e => e.in_library !== false && !e.summary?.anonymised_at).map(e => e.id)
 
   const patch = useCallback(async (id, changes) => {
     const at = new Date().toISOString()
@@ -631,15 +763,18 @@ export default function CodeStudio({ session }) {
       {loadError && <div className="cs-error cs-banner" role="alert">{loadError}</div>}
       <div className={'cs-work' + (entry ? '' : ' is-new')}>
         <Rail entries={entries} loading={loading} selected={selected} onSelect={select} onNew={() => setSelected('new')} onDelete={remove}
-          query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} searchRef={searchRef} />
+          query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} searchRef={searchRef}
+          uncleaned={uncleaned.length} onClean={() => setCleaning(uncleaned)} />
         <main className="cs-main">
           {entry
-            ? <Program key={entry.id} entry={entry} session={session} patch={c => patch(entry.id, c)} onDelete={remove} focusLine={focusLine} tab={tab} setTab={setTab} />
+            ? <Program key={entry.id} entry={entry} session={session} patch={c => patch(entry.id, c)} onDelete={remove} focusLine={focusLine} tab={tab} setTab={setTab} notify={setInfo} />
             : !loading && selected !== 'new' ? <div className="cs-empty"><p>This program is no longer in your list.</p><button className="cs-btn" onClick={() => setSelected('new')}>New program</button></div>
             : <NewProgram session={session} onCreated={row => { setEntries(es => [row, ...es]); setSelected(row.id); setTab('analysis') }} />}
         </main>
-        {entry && <AskPanel entry={entry} session={session} patch={c => patch(entry.id, c)} />}
+        {entry && <AskPanel entry={entry} session={session} patch={c => patch(entry.id, c)} notify={setInfo} />}
       </div>
+      {cleaning && <CleanLibrary ids={cleaning} getEntry={id => entriesRef.current.find(e => e.id === id)} session={session} patch={patch} onClose={() => setCleaning(null)} />}
+      {info && <div className="cs-info cs-toast" role="status">{info}<button aria-label="Dismiss" onClick={() => setInfo('')}>✕</button></div>}
       {notice && <div className="cs-error cs-toast" role="alert">{notice}<button aria-label="Dismiss" onClick={() => setNotice('')}>✕</button></div>}
     </div>
   )
