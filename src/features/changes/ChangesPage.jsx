@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../supabaseClient.js'
 import { WaniLogo, WaniWordmark } from '../../pages/Login.jsx'
 import { downloadFsDocx, downloadTestDocx } from './changesWord.js'
+import SectionNav from '../../components/SectionNav.jsx'
+import { EXAMPLE_CHANGE, EXAMPLE_CHANGE_ID } from '../examples/productionVersion.js'
 import '../findings/Findings.css'
 import './Changes.css'
 
@@ -274,7 +276,7 @@ function TestsStep({ ch, session, save, setError }) {
 }
 
 // ── One change ───────────────────────────────────────────────────────────────
-function ChangeView({ initial, session, onBack, onUpdated }) {
+function ChangeView({ initial, session, onBack, onUpdated, onCopy }) {
   const [ch, setCh] = useState(initial)
   const [tab, setTab] = useState(initial.step === 'done' ? 'tests' : initial.step)
   const [error, setError] = useState('')
@@ -286,7 +288,7 @@ function ChangeView({ initial, session, onBack, onUpdated }) {
 
   const flush = async () => {
     const patch = pending.current; pending.current = {}
-    if (!Object.keys(patch).length) return
+    if (!Object.keys(patch).length || chRef.current.example) return // the example is never written
     setSaving(true)
     const { data, error } = await supabase.from('wani_changes').update(patch).eq('id', chRef.current.id).select(COLS).single()
     setSaving(false)
@@ -304,6 +306,9 @@ function ChangeView({ initial, session, onBack, onUpdated }) {
   }
   useEffect(() => () => { clearTimeout(timer.current); flush() }, [])
 
+  // Phones: keep the open step visible in the scrolling step bar.
+  const stepsNav = useRef(null)
+  useEffect(() => { stepsNav.current?.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab])
   const props = { ch, session, save, setError }
   const reached = s => STEPS.findIndex(x => x.id === s.id) <= Math.max(0, STEPS.findIndex(x => x.id === (ch.step === 'done' ? 'tests' : ch.step)))
   return <>
@@ -313,9 +318,13 @@ function ChangeView({ initial, session, onBack, onUpdated }) {
       <input className="ch-title" value={ch.title} onChange={e => save({ title: e.target.value || 'Untitled' }, { debounce: true })} aria-label="Change title" />
       <input className="ch-meta" value={ch.module || ''} onChange={e => save({ module: e.target.value }, { debounce: true })} placeholder="Module" aria-label="Module" />
       <input className="ch-meta" value={ch.ticket_ref || ''} onChange={e => save({ ticket_ref: e.target.value }, { debounce: true })} placeholder="Ticket / CR no." aria-label="Customer ticket" />
-      <span className="fd-dim ch-saved" aria-live="polite">{saving ? 'Saving…' : 'Saved'}</span>
+      {!ch.example && <span className="fd-dim ch-saved" aria-live="polite">{saving ? 'Saving…' : 'Saved'}</span>}
     </div>
-    <nav className="ch-steps-nav" aria-label="Steps">
+    {ch.example && <div className="ch-example">
+      <p>Example with generic data — a finished change from requirement to test document. Open each step; the FS and the test document download as Word. Edits here are not saved.</p>
+      <button className="fd-btn fd-primary" onClick={() => onCopy?.(chRef.current)}>Make my own copy</button>
+    </div>}
+    <nav className="ch-steps-nav" aria-label="Steps" ref={stepsNav}>
       {STEPS.map((s, i) => <button key={s.id} aria-current={tab === s.id ? 'step' : undefined} className={(tab === s.id ? 'is-on ' : '') + (reached(s) ? 'is-reached' : '')} onClick={() => setTab(s.id)}>
         <span>{i + 1}</span>{s.label}</button>)}
       {ch.step === 'done' && <span className="ch-done">✓ Closed</span>}
@@ -335,6 +344,15 @@ export default function ChangesPage({ session }) {
   const [error, setError] = useState('')
   const [open, setOpen] = useState(null)
   const [query, setQuery] = useState('')
+  const [showExample, setShowExample] = useState(() => { try { return localStorage.getItem('wani-changes-example-hidden') !== '1' } catch { return true } })
+  const hideExample = () => { try { localStorage.setItem('wani-changes-example-hidden', '1') } catch { /* ignore */ } setShowExample(false) }
+  const restoreExample = () => { try { localStorage.removeItem('wani-changes-example-hidden') } catch { /* ignore */ } setShowExample(true) }
+  const copyExample = async ex => {
+    const { id, example, number, created_at, updated_at, ...rest } = ex
+    const { data, error } = await supabase.from('wani_changes').insert({ ...rest, title: rest.title.replace(/\s*\(example\)$/i, '') }).select(COLS).single()
+    if (error) { setError(error.message); return }
+    setItems(xs => [data, ...xs]); setOpen(data)
+  }
 
   const load = async () => {
     setLoading(true)
@@ -364,12 +382,12 @@ export default function ChangesPage({ session }) {
   const shown = words.length ? items.filter(c => words.every(w => [c.number, c.title, c.module, c.ticket_ref].join(' ').toLowerCase().includes(w))) : items
 
   return (
-    <div className="fd fd-page ch">
+    <div className="fd fd-page ch has-sn">
       <header className="fd-top">
         <a href="/" className="fd-brand" aria-label="Back to Wani chat"><WaniLogo size={22} dark /><WaniWordmark height={13} dark /></a>
-        <nav className="fd-crumbs"><a href="/">Chat</a><span>/</span>{open ? <><a href="/changes" onClick={e => { e.preventDefault(); setOpen(null); load() }}>Changes</a><span>/</span><span aria-current="page">{open.number}</span></> : <span aria-current="page">Changes</span>}</nav>
+        <SectionNav current="changes" />
       </header>
-      {open ? <ChangeView key={open.id} initial={open} session={session} onBack={() => { setOpen(null); load() }} onUpdated={u => setItems(xs => xs.map(x => x.id === u.id ? u : x))} />
+      {open ? <ChangeView key={open.id} initial={open} session={session} onBack={() => { setOpen(null); if (!open.example) load() }} onUpdated={u => setItems(xs => xs.map(x => x.id === u.id ? u : x))} onCopy={copyExample} />
         : <>
           <div className="fd-head">
             <div><h1>Changes</h1><p className="fd-lead">Change requests and Z-developments: requirement → standard check → FS → code check → tests and test document.</p></div>
@@ -377,8 +395,16 @@ export default function ChangesPage({ session }) {
           </div>
           {error && <p className="fd-error" role="alert">{error}</p>}
           {items.length > 3 && <input className="fd-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by number, title, module, ticket…" aria-label="Search changes" />}
+          {showExample && !words.length && <article className="fd-card ch-ex-card">
+            <div className="fd-card-head ch-row" role="button" tabIndex={0} onClick={() => setOpen(EXAMPLE_CHANGE)} onKeyDown={e => e.key === 'Enter' && setOpen(EXAMPLE_CHANGE)}>
+              <span className="fd-num">Example</span>
+              <span className="fd-card-title"><strong>{EXAMPLE_CHANGE.title}</strong><small>PP · requirement, standard check, FS, code, code check, tests with regression scope and test document</small></span>
+              <span className="fd-status ch-ex-pill">See how it works</span>
+              <button className="fd-btn ch-small" onClick={e => { e.stopPropagation(); hideExample() }} aria-label="Hide the example">Hide</button>
+            </div>
+          </article>}
           {loading ? <p className="fd-dim" role="status">Loading…</p>
-            : !items.length ? !error && <div className="fd-empty"><p>No changes yet.</p><p className="fd-dim">Click <strong>+ New change</strong> and describe what the customer needs.</p></div>
+            : !items.length ? !error && <div className="fd-empty"><p>No changes of your own yet.</p><p className="fd-dim">Click <strong>+ New change</strong> and describe what the customer needs{showExample ? ', or open the example above to see a finished one' : ''}.</p></div>
             : shown.map(c => <article key={c.id} className="fd-card">
               <div className="fd-card-head ch-row" role="button" tabIndex={0} onClick={() => setOpen(c)} onKeyDown={e => e.key === 'Enter' && setOpen(c)}>
                 <span className="fd-num">{c.number}</span>
@@ -387,6 +413,7 @@ export default function ChangesPage({ session }) {
                 <button className="fd-btn fd-danger ch-small" onClick={e => { e.stopPropagation(); remove(c) }} aria-label={'Delete change ' + c.number}>Delete</button>
               </div>
             </article>)}
+          {!showExample && <button className="fd-btn ch-small ch-show-ex" onClick={restoreExample}>Show the example change</button>}
         </>}
     </div>
   )

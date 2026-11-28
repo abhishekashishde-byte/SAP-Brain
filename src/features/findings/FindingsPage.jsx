@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../supabaseClient.js'
 import { WaniLogo, WaniWordmark } from '../../pages/Login.jsx'
 import './Findings.css'
+import SectionNav from '../../components/SectionNav.jsx'
 
 // Findings: solved investigations kept as numbered cases (10000001, …) with a date.
 // Wani structures what was found; the consultant reviews and saves it. Chat later
@@ -169,10 +170,10 @@ export default function FindingsPage({ session }) {
   }
 
   return (
-    <div className="fd fd-page">
+    <div className="fd fd-page has-sn">
       <header className="fd-top">
         <a href="/" className="fd-brand" aria-label="Back to Wani chat"><WaniLogo size={22} dark /><WaniWordmark height={13} dark /></a>
-        <nav className="fd-crumbs"><a href="/">Chat</a><span>/</span><span aria-current="page">Findings</span></nav>
+        <SectionNav current="findings" />
       </header>
       <div className="fd-head">
         <div><h1>Findings</h1><p className="fd-lead">Solved investigations, numbered like tickets. Wani reuses them when a similar problem comes back.</p></div>

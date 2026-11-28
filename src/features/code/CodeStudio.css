@@ -232,19 +232,34 @@
   .cs-ask-input{position:sticky;bottom:0}
   .cs-main{padding-bottom:10px}
 }
+/* phones: list OR program, never both; Ask is a tab of the program */
 @media (max-width:760px){
+  .cs-top{height:52px;padding:0 14px}
   .cs-work,.cs-work.is-new{grid-template-columns:minmax(0,1fr)}
-  .cs-rail{position:static;max-height:42dvh;border-right:0;border-bottom:1px solid var(--rule)}
-  .cs-ask{grid-column:1}
+  .cs-rail{position:static;max-height:none;border-right:0;padding:12px 14px 20px;overflow:visible}
+  .cs-item-main strong{font-size:14.5px}
+  .cs-item-main{padding:11px 10px 11px 16px}
+  .cs-item-del{opacity:1;padding:9px}
+  .cs-main{padding-bottom:20px}
+  .cs-back{display:flex;align-items:center;gap:4px;background:none;border:0;color:var(--muted);font:500 14px var(--sans);padding:12px 12px 4px;cursor:pointer}
   .cs-prog-head{grid-template-columns:1fr}
-  .cs-verdict-band{flex-direction:row;align-items:baseline;gap:10px;padding:10px 16px}
+  .cs-verdict-band{flex-direction:row;align-items:baseline;gap:10px;padding:10px 16px;min-width:0}
   .cs-verdict-word{max-width:none;font-size:18px}
   .cs-verdict-sub{margin:0}
-  .cs-prog-title{padding:10px 16px 0}
-  .cs-prog-title{padding-bottom:12px}
-  .cs-tabs{padding:0 10px}
+  .cs-prog-title{padding:10px 16px 12px}
+  .cs-prog-title input{font-size:18px}
+  .cs-prog-actions .cs-btn{padding:8px 12px}
+  .cs-tabs{padding:0 6px}
+  .cs-tabs button{padding:12px 10px 11px}
   .cs-pane{padding:16px}
-  .cs-newprog{padding:20px 16px}
+  .cs-example-note{margin:12px 16px 0}
+  .cs-newprog{padding:16px}
+  .cs-newprog h1{font-size:22px}
+  .cs-codeview-bar input{width:100%;flex:1 1 140px}
+  .cs-codeview-body{max-height:none}
+  .cs-ask-inline .cs-ask-input{bottom:calc(64px + env(safe-area-inset-bottom))}
+  .cs-dialog{padding:16px}
+  .cs-toast{bottom:calc(74px + env(safe-area-inset-bottom))}
 }
 
 /* client details */
@@ -262,3 +277,14 @@
 .cs-bad{color:var(--v-retire)}
 .cs-info{border:1px solid #2c4a3a;background:#0f1f17;color:#bfe8cf;border-radius:6px;padding:9px 12px;font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .cs-info button{background:none;border:0;color:inherit;cursor:pointer}
+
+/* example program */
+.cs-badge-ex{background:#2d4a3a;color:#c9f0d9}
+.cs-example-note{margin:14px 24px 0;padding:10px 12px;border:1px solid #2c4a3a;background:#0f1f17;color:#bfe8cf;border-radius:7px;font-size:13px;line-height:1.5;max-width:780px}
+.cs-example-note a{color:#fff;text-decoration:underline}
+.cs-show-ex{margin:6px 4px 0;align-self:flex-start}
+/* Ask shown as a tab (phones) */
+.cs-ask-inline{border:0;background:transparent;overflow:visible;display:block;margin:-16px -16px 0}
+.cs-ask-inline .cs-ask-head{display:none}
+.cs-ask-inline .cs-ask-body{overflow:visible;max-height:none;padding:14px 16px}
+.cs-ask-inline .cs-ask-input{position:sticky;bottom:0}

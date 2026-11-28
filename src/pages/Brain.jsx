@@ -1,4 +1,5 @@
 import { FindingDialog } from '../features/findings/FindingsPage.jsx'
+import { SectionMenu, IconSecFindings, IconSecChanges } from '../components/SectionNav.jsx'
 import PastedFile, { pastedFileName } from '../components/PastedFile.jsx'
 import { useState, useEffect, useRef } from 'react'
 import { TOPICS, MODULE_META, STARTERS, SUMMARISE_THRESHOLD } from '../constants'
@@ -3336,6 +3337,7 @@ export default function Brain({ session }) {
                 color: view==='history' ? t.text : t.text3,
                 boxShadow: view==='history' ? '0 1px 4px rgba(0,0,0,0.15)' : 'none',
               }}><IconHistory size={15}/>{!isMobile&&' History'}</button>
+            {!isMobile && <>
             <a href="/implementation" title="SAP implementation workspace" aria-label="Open Implementation workspace"
               style={{ display:'flex',alignItems:'center',gap:6,border:'none',borderRadius:8,cursor:'pointer',padding:isMobile?'8px 12px':'6px 10px',fontSize:isMobile?13:12,fontWeight:600,fontFamily:"'Inter','DM Sans',sans-serif",transition:'all 0.15s',background:'transparent',color:t.text3,textDecoration:'none' }}
               onMouseEnter={e=>{e.currentTarget.style.color=t.text}} onMouseLeave={e=>{e.currentTarget.style.color=t.text3}}><IconLayers size={15}/>{!isMobile&&' Implementation'}</a>
@@ -3344,11 +3346,13 @@ export default function Brain({ session }) {
               onMouseEnter={e=>{e.currentTarget.style.color=t.text}} onMouseLeave={e=>{e.currentTarget.style.color=t.text3}}><IconCode size={15}/>{!isMobile&&' Code'}</a>
             <a href="/findings" title="Your numbered findings (solved tickets)" aria-label="Open Findings"
               style={{ display:'flex',alignItems:'center',gap:6,border:'none',borderRadius:8,cursor:'pointer',padding:isMobile?'8px 12px':'6px 10px',fontSize:isMobile?13:12,fontWeight:600,fontFamily:"'Inter','DM Sans',sans-serif",transition:'all 0.15s',background:'transparent',color:t.text3,textDecoration:'none' }}
-              onMouseEnter={e=>{e.currentTarget.style.color=t.text}} onMouseLeave={e=>{e.currentTarget.style.color=t.text3}}><span aria-hidden="true" style={{fontSize:13,lineHeight:1}}>🎫</span>{!isMobile&&' Findings'}</a>
+              onMouseEnter={e=>{e.currentTarget.style.color=t.text}} onMouseLeave={e=>{e.currentTarget.style.color=t.text3}}><IconSecFindings size={15}/>{!isMobile&&' Findings'}</a>
             <a href="/changes" title="Change requests and Z-developments: requirement, FS, code check, tests" aria-label="Open Changes"
               style={{ display:'flex',alignItems:'center',gap:6,border:'none',borderRadius:8,cursor:'pointer',padding:isMobile?'8px 12px':'6px 10px',fontSize:isMobile?13:12,fontWeight:600,fontFamily:"'Inter','DM Sans',sans-serif",transition:'all 0.15s',background:'transparent',color:t.text3,textDecoration:'none' }}
-              onMouseEnter={e=>{e.currentTarget.style.color=t.text}} onMouseLeave={e=>{e.currentTarget.style.color=t.text3}}><span aria-hidden="true" style={{fontSize:13,lineHeight:1}}>🛠</span>{!isMobile&&' Changes'}</a>
+              onMouseEnter={e=>{e.currentTarget.style.color=t.text}} onMouseLeave={e=>{e.currentTarget.style.color=t.text3}}><IconSecChanges size={15}/>{!isMobile&&' Changes'}</a>
+            </>}
           </div>
+          {isMobile && <SectionMenu dark={dark}/>}
           {!(isMobile&&view==='chat')&&(<div style={{ display:'flex',alignItems:'center',gap:8,cursor:'pointer',flexShrink:0 }} onClick={goHome}><WaniLogo size={isMobile?26:22} dark={dark}/>{!isMobile&&<WaniWordmark height={13} dark={dark}/>}</div>)}
 
           {/* Persistent quick-access icons — always visible, not just inside an active chat */}

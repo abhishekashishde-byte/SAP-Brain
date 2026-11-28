@@ -1,3 +1,4 @@
+import { SectionTabs, SectionBar } from '../../components/SectionNav.jsx'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../supabaseClient'
 import { discoveryCatalog, discoveryCounts, activeModule, activeModuleKey, moduleKeyFor, MODULE_STORAGE_KEY, DISCOVERY_MODULES, scopeIncludes, decisionsEnabled, withoutDecisions } from './catalog.js'
@@ -704,7 +705,8 @@ export default function DiscoveryWorkshop({session}) {
  const doneItems=counts.fields+counts.questions+counts.decisions
  const pct=totalItems?Math.round(doneItems*100/totalItems):0
  const syncing=pending+processPending+firstPending
- return <main className={`dw ${presenter?'dw-presenter':''}`}>
+ return <main className={`dw ${presenter?'dw-presenter':''} ${mode!=='workshop'?'has-sn':''}`}>
+  {mode!=='workshop'&&<SectionBar current="implementation"/>}
   <header className="dw-header">
    <div className="dw-brand">
     <a className="dw-logo-link" href="/" title="Wani chat" aria-label="Wani chat"><WaniLogo size={22} dark/></a>
@@ -713,6 +715,7 @@ export default function DiscoveryWorkshop({session}) {
      {mode==='workshop'&&workshop?<><button type="button" onClick={goBack}>Discovery · {activeModule.label.replace('SAP ','')}</button><span aria-hidden="true">›</span><span className="dw-crumb-current" aria-current="page">{workshop.client_name}</span></>:<span className="dw-crumb-current" aria-current="page">Discovery · {activeModule.label}</span>}
     </nav>
    </div>
+   {mode!=='workshop'&&<SectionTabs current="implementation"/>}
    {mode==='workshop'&&workshop&&<div className="dw-header-actions">
     <span className={`dw-save ${syncing?'dw-save-busy':''}`} aria-live="polite">{syncing?syncing+' syncing…':savingMeta?'Saving…':'Saved'}</span>
     <button type="button" className="dw-findbtn" onClick={()=>setFinderOpen(true)} title="Find anything or ask Wani (Ctrl+K)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search & fix…</span><kbd>Ctrl K</kbd></button>

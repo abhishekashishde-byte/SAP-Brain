@@ -55,3 +55,19 @@
 .fd-spin{width:14px;height:14px;border:2px solid #3f3f46;border-top-color:#e4e4e7;border-radius:50%;animation:fdspin .8s linear infinite}
 @keyframes fdspin{to{transform:rotate(360deg)}}
 .fd-saved p{font-size:14px;line-height:1.6}
+
+/* phones: number and status on one line, title full width below */
+@media (max-width:760px){
+  .fd-page{padding:0 14px 80px}
+  .fd-top{height:52px}
+  .fd-head{margin:18px 0 14px}
+  .fd-head h1{font-size:23px}
+  .fd-card-head{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"num . status" "title title title" "act act act";gap:8px 10px;padding:12px 14px}
+  .fd-card-head>.fd-num{grid-area:num;justify-self:start}
+  .fd-card-head>.fd-status{grid-area:status}
+  .fd-card-head>.fd-card-title{grid-area:title}
+  .fd-card-head>.fd-btn{grid-area:act;justify-self:start}
+  .fd-card-body{padding:2px 14px 14px}
+  .fd-dialog{padding:16px}
+  .fd-overlay{padding:2vh 8px}
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { WaniLogo, WaniWordmark } from '../../pages/Login.jsx'
+import SectionNav from '../../components/SectionNav.jsx'
 import { loadWorkshops } from '../discovery/data.js'
 import { DISCOVERY_MODULES, moduleKeyFor } from '../discovery/catalog.js'
 import './ImplementationHub.css'
@@ -42,15 +43,13 @@ export default function ImplementationHub({ session }) {
   }
 
   return (
-    <main className="ih">
+    <main className="ih has-sn">
       <header className="ih-top">
         <a className="ih-brand" href="/" aria-label="Back to Wani chat">
           <WaniLogo size={24} dark />
           <WaniWordmark height={13} dark />
         </a>
-        <nav className="ih-crumbs" aria-label="Breadcrumb">
-          <a href="/">Chat</a><span aria-hidden="true">›</span><span aria-current="page">Implementation</span>
-        </nav>
+        <SectionNav current="implementation" />
       </header>
 
       <section className="ih-hero">

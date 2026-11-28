@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { supabase } from '../../supabaseClient.js'
 import { WaniLogo, WaniWordmark } from '../../pages/Login.jsx'
 import { pastedFileName, downloadText } from '../../components/PastedFile.jsx'
+import SectionNav from '../../components/SectionNav.jsx'
+import { EXAMPLE_PROGRAM, EXAMPLE_PROGRAM_ID } from '../examples/productionVersion.js'
 import './CodeStudio.css'
 
 // Code workspace. Left: every program you analysed (search, delete). Middle: the selected
@@ -233,7 +235,7 @@ function whereMatched(e, words) {
 }
 const haystack = e => [e.title, JSON.stringify(e.summary || {}), e.documentation, JSON.stringify(e.test_cases || []), e.code].join('\n').toLowerCase()
 
-function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, setQuery, filter, setFilter, searchRef, uncleaned, onClean }) {
+function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, setQuery, filter, setFilter, searchRef, uncleaned, onClean, exampleHidden, onRestoreExample }) {
   const words = terms(query)
   const counts = { all: entries.length, library: entries.filter(e => e.in_library !== false).length }
   counts.history = counts.all - counts.library
@@ -278,13 +280,13 @@ function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, se
                       : <span className="cs-item-sub">{s.problem || s.analysis?.purpose || ''}</span>}
                     <span className="cs-item-meta">
                       {fmtDate(e.updated_at || e.created_at)}
-                      {e.in_library !== false && <span className="cs-badge">Library</span>}
-                      {!e.code && <span className="cs-badge cs-badge-dim">No code</span>}
+                      {e.example ? <span className="cs-badge cs-badge-ex">Example</span> : e.in_library !== false && <span className="cs-badge">Library</span>}
+                      {!e.code && !e.example && <span className="cs-badge cs-badge-dim">No code</span>}
                       {(s.qa?.length || 0) > 0 && <span className="cs-badge cs-badge-dim">{Math.ceil(s.qa.length / 2)} Q</span>}
                     </span>
                   </button>
-                  <button className="cs-item-del" aria-label={`Delete ${e.title}`} title="Delete"
-                    onClick={() => { if (window.confirm(`Delete "${e.title}"? The analysis, questions, documentation and test cases are removed for good.`)) onDelete(e.id) }}>
+                  <button className="cs-item-del" aria-label={e.example ? 'Hide the example' : `Delete ${e.title}`} title={e.example ? 'Hide example' : 'Delete'}
+                    onClick={() => { if (window.confirm(e.example ? 'Hide the example program? You can show it again at the bottom of the list.' : `Delete "${e.title}"? The analysis, questions, documentation and test cases are removed for good.`)) onDelete(e.id) }}>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
                   </button>
                 </li>
@@ -292,6 +294,7 @@ function Rail({ entries, loading, selected, onSelect, onNew, onDelete, query, se
             })}
           </ul>
         )}
+      {exampleHidden && !loading && <button className="cs-linkbtn cs-show-ex" onClick={onRestoreExample}>Show the example program</button>}
     </aside>
   )
 }
@@ -433,7 +436,7 @@ function AddCode({ entry, patch, session, notify }) {
 }
 
 // The one place to ask. Each question and its answer can be removed; the thread is kept with the program.
-function AskPanel({ entry, session, patch, notify }) {
+function AskPanel({ entry, session, patch, notify, inline }) {
   const s = entry.summary || {}
   const thread = Array.isArray(s.qa) ? s.qa : []
   const [question, setQuestion] = useState('')
@@ -455,7 +458,7 @@ function AskPanel({ entry, session, patch, notify }) {
   const removePair = i => patch({ summary: { ...s, qa: thread.filter((_, k) => k !== i && !(k === i + 1 && thread[k].role === 'wani')) } })
   const clear = () => { if (window.confirm('Remove all questions and answers for this program?')) patch({ summary: { ...s, qa: [] } }) }
   return (
-    <aside className="cs-ask" aria-label="Ask about this program">
+    <aside className={'cs-ask' + (inline ? ' cs-ask-inline' : '')} aria-label="Ask about this program">
       <div className="cs-ask-head">
         <h2>Ask about <span>{entry.title}</span></h2>
         {thread.length > 0 && <button className="cs-btn cs-small cs-ghost" onClick={clear}>Clear all</button>}
@@ -548,7 +551,7 @@ function LibraryDialog({ entry, session, patch, onClose }) {
   )
 }
 
-function Program({ entry, session, patch, onDelete, focusLine, tab, setTab, notify }) {
+function Program({ entry, session, patch, onDelete, focusLine, tab, setTab, notify, askPanel }) {
   const s = entry.summary || {}
   const a = s.analysis
   const v = s.verdict || a?.verdict
@@ -569,6 +572,7 @@ function Program({ entry, session, patch, onDelete, focusLine, tab, setTab, noti
   const tests = Array.isArray(entry.test_cases) ? entry.test_cases : []
   const TABS = [['analysis', 'Analysis'], ['docs', 'Documentation'], ['tests', `Test cases${tests.length ? ` (${tests.length})` : ''}`], ['code', 'Code']]
   if (entry.in_library !== false && s.problem) TABS.push(['library', 'Library summary'])
+  if (askPanel) TABS.splice(1, 0, ['ask', `Ask${s.qa?.length ? ` (${Math.ceil(s.qa.length / 2)})` : ''}`])
   const t = TABS.some(([k]) => k === tab) ? tab : 'analysis'
   const needsCode = !entry.code && !a
 
@@ -588,21 +592,27 @@ function Program({ entry, session, patch, onDelete, focusLine, tab, setTab, noti
             {entry.in_library !== false ? <> <span className="cs-badge">In library</span></> : null}
           </p>
           <div className="cs-prog-actions">
+          {entry.example ? <>
+            <button className="cs-btn cs-ghost" onClick={() => { if (window.confirm('Hide the example program? You can show it again at the bottom of the list.')) onDelete(entry.id) }}>Hide example</button>
+          </> : <>
           {entry.in_library !== false
             ? <button className="cs-btn" onClick={() => { if (window.confirm('Take this program out of the library? It stays in your list.')) patch({ in_library: false }) }}>Remove from library</button>
             : <button className="cs-btn cs-primary" onClick={() => setLibOpen(true)}>Add to library</button>}
           {entry.code && <button className="cs-btn" disabled={!!busy} onClick={reanalyse}>{busy === 'analyse' ? 'Analysing…' : 'Analyse again'}</button>}
           <button className="cs-btn cs-danger" onClick={() => { if (window.confirm(`Delete "${entry.title}"? The analysis, questions, documentation and test cases are removed for good.`)) onDelete(entry.id) }}>Delete</button>
+          </>}
           </div>
         </div>
       </header>
 
+      {entry.example && <p className="cs-example-note">Example with generic data: analysis, S/4HANA check, documentation, test cases, the code and two questions. Try asking something — changes here are not saved. The same program as a complete change (FS, code check, regression tests) is in <a href="/changes">Changes</a>.</p>}
       <nav className="cs-tabs" role="tablist" aria-label="Program sections">
         {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={t === k} onClick={() => setTab(k)}>{l}</button>)}
       </nav>
       {error && <div className="cs-error" role="alert">{error}<button className="cs-linkbtn" onClick={() => setError('')}>Dismiss</button></div>}
 
       <div className="cs-pane" role="tabpanel">
+        {t === 'ask' && askPanel}
         {t === 'analysis' && (busy === 'analyse' ? <p className="cs-dim" role="status"><span className="cs-spin" /> Reading the code and checking S/4HANA…</p> : <Analysis a={a} />)}
         {t === 'docs' && (entry.documentation ? <>
           <div className="cs-pane-bar">
@@ -695,11 +705,26 @@ function CleanLibrary({ ids, getEntry, session, patch, onClose }) {
   )
 }
 
+const EXAMPLE_HIDDEN_KEY = 'wani-code-example-hidden'
+const PHONE = '(max-width: 760px)'
+function useIsPhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches || false)
+  useEffect(() => {
+    const m = window.matchMedia?.(PHONE); if (!m) return
+    const on = () => setPhone(m.matches); m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return phone
+}
+
 export default function CodeStudio({ session }) {
-  const [entries, setEntries] = useState([])
+  const [own, setOwn] = useState([])
+  const [example, setExample] = useState(EXAMPLE_PROGRAM)
+  const [showExample, setShowExample] = useState(() => { try { return localStorage.getItem(EXAMPLE_HIDDEN_KEY) !== '1' } catch { return true } })
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get('p') || 'new')
+  // null = nothing chosen yet (phones then show the list); 'new' = paste a program.
+  const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get('p') || null)
   const [focusLine, setFocusLine] = useState(null)
   const [tab, setTab] = useState('analysis')
   const [query, setQuery] = useState('')
@@ -707,7 +732,9 @@ export default function CodeStudio({ session }) {
   const [notice, setNotice] = useState('')
   const [info, setInfo] = useState('')
   const [cleaning, setCleaning] = useState(null)
+  const phone = useIsPhone()
   const searchRef = useRef(null)
+  const entries = useMemo(() => showExample ? [example, ...own] : own, [showExample, example, own])
   const entriesRef = useRef(entries)
   entriesRef.current = entries
 
@@ -715,7 +742,9 @@ export default function CodeStudio({ session }) {
     (async () => {
       const { data, error } = await supabase.from('code_library').select('*').order('updated_at', { ascending: false })
       if (error) setLoadError(/does not exist|schema cache/i.test(error.message) ? 'The code tables are not set up yet.' : error.message)
-      setEntries(data || []); setLoading(false)
+      setOwn(data || []); setLoading(false)
+      // Desktop opens something instead of an empty screen: your latest program, else the example.
+      setSelected(sel => sel ?? (window.matchMedia?.(PHONE).matches ? null : (data?.[0]?.id || EXAMPLE_PROGRAM_ID)))
     })()
   }, [])
   useEffect(() => {
@@ -727,51 +756,63 @@ export default function CodeStudio({ session }) {
   }, [])
   useEffect(() => {
     const u = new URL(window.location.href)
-    if (selected === 'new') u.searchParams.delete('p'); else u.searchParams.set('p', selected)
+    if (!selected || selected === 'new') u.searchParams.delete('p'); else u.searchParams.set('p', selected)
     window.history.replaceState(null, '', u)
   }, [selected])
 
-  const select = (id, line) => { setSelected(id); setFocusLine(line || null); setTab(line ? 'code' : t => t) }
+  const select = (id, line) => { setSelected(id); setFocusLine(line || null); setTab(t => line ? 'code' : t === 'ask' && !phone ? 'analysis' : t); if (phone) window.scrollTo(0, 0) }
   const entry = entries.find(e => e.id === selected)
-  const uncleaned = entries.filter(e => e.in_library !== false && !e.summary?.anonymised_at).map(e => e.id)
+  const uncleaned = own.filter(e => e.in_library !== false && !e.summary?.anonymised_at).map(e => e.id)
 
   const patch = useCallback(async (id, changes) => {
     const at = new Date().toISOString()
+    if (id === EXAMPLE_PROGRAM_ID) { setExample(e => ({ ...e, ...changes, updated_at: at })); return true } // example: this visit only
     const before = entriesRef.current.find(e => e.id === id)
-    setEntries(es => es.map(e => e.id === id ? { ...e, ...changes, updated_at: at } : e))
+    setOwn(es => es.map(e => e.id === id ? { ...e, ...changes, updated_at: at } : e))
     const { error } = await supabase.from('code_library').update({ ...changes, updated_at: at }).eq('id', id)
     if (error) {
-      if (before) setEntries(es => es.map(e => e.id === id ? before : e))
+      if (before) setOwn(es => es.map(e => e.id === id ? before : e))
       setNotice('Not saved: ' + (/in_library/.test(error.message) ? 'run migration 027_code_workspace.sql in Supabase first.' : error.message))
       return false
     }
     return true
   }, [])
   const remove = async id => {
-    const { error } = await supabase.from('code_library').delete().eq('id', id)
-    if (error) { setNotice('Not deleted: ' + error.message); return }
-    setEntries(es => es.filter(e => e.id !== id))
-    if (selected === id) setSelected('new')
+    if (id === EXAMPLE_PROGRAM_ID) {
+      try { localStorage.setItem(EXAMPLE_HIDDEN_KEY, '1') } catch { /* private mode */ }
+      setShowExample(false)
+    } else {
+      const { error } = await supabase.from('code_library').delete().eq('id', id)
+      if (error) { setNotice('Not deleted: ' + error.message); return }
+      setOwn(es => es.filter(e => e.id !== id))
+    }
+    if (selected === id) setSelected(phone ? null : 'new')
   }
+  const restoreExample = () => { try { localStorage.removeItem(EXAMPLE_HIDDEN_KEY) } catch { /* ignore */ } setExample(EXAMPLE_PROGRAM); setShowExample(true); setSelected(EXAMPLE_PROGRAM_ID) }
 
+  const detail = phone && selected
+  const ask = entry && <AskPanel entry={entry} session={session} patch={c => patch(entry.id, c)} notify={setInfo} inline={phone} />
   return (
-    <div className="cs">
+    <div className="cs has-sn">
       <header className="cs-top">
         <a href="/" className="cs-brand" aria-label="Back to Wani chat"><WaniLogo size={22} dark /><WaniWordmark height={13} dark /></a>
-        <nav className="cs-crumbs" aria-label="Breadcrumb"><a href="/">Chat</a><span aria-hidden="true">/</span><span aria-current="page">Code</span></nav>
+        <SectionNav current="code" />
       </header>
       {loadError && <div className="cs-error cs-banner" role="alert">{loadError}</div>}
-      <div className={'cs-work' + (entry ? '' : ' is-new')}>
-        <Rail entries={entries} loading={loading} selected={selected} onSelect={select} onNew={() => setSelected('new')} onDelete={remove}
+      <div className={'cs-work' + (entry ? '' : ' is-new') + (phone ? (detail ? ' is-phone-detail' : ' is-phone-list') : '')}>
+        {!detail && <Rail entries={entries} loading={loading} selected={selected} onSelect={select} onNew={() => { setSelected('new'); if (phone) window.scrollTo(0, 0) }} onDelete={remove}
           query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} searchRef={searchRef}
-          uncleaned={uncleaned.length} onClean={() => setCleaning(uncleaned)} />
-        <main className="cs-main">
+          uncleaned={uncleaned.length} onClean={() => setCleaning(uncleaned)} exampleHidden={!showExample} onRestoreExample={restoreExample} />}
+        {(!phone || detail) && <main className="cs-main">
+          {phone && <button className="cs-back" onClick={() => setSelected(null)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>All programs</button>}
           {entry
-            ? <Program key={entry.id} entry={entry} session={session} patch={c => patch(entry.id, c)} onDelete={remove} focusLine={focusLine} tab={tab} setTab={setTab} notify={setInfo} />
-            : !loading && selected !== 'new' ? <div className="cs-empty"><p>This program is no longer in your list.</p><button className="cs-btn" onClick={() => setSelected('new')}>New program</button></div>
-            : <NewProgram session={session} onCreated={row => { setEntries(es => [row, ...es]); setSelected(row.id); setTab('analysis') }} />}
-        </main>
-        {entry && <AskPanel entry={entry} session={session} patch={c => patch(entry.id, c)} notify={setInfo} />}
+            ? <Program key={entry.id} entry={entry} session={session} patch={c => patch(entry.id, c)} onDelete={remove} focusLine={focusLine} tab={tab} setTab={setTab} notify={setInfo} askPanel={phone ? ask : null} />
+            : loading ? <p className="cs-rail-note" style={{ padding: 24 }}>Loading…</p>
+            : selected && selected !== 'new' ? <div className="cs-empty"><p>This program is no longer in your list.</p><button className="cs-btn" onClick={() => setSelected('new')}>New program</button></div>
+            : <NewProgram session={session} onCreated={row => { setOwn(es => [row, ...es]); setSelected(row.id); setTab('analysis') }} />}
+        </main>}
+        {!phone && ask}
       </div>
       {cleaning && <CleanLibrary ids={cleaning} getEntry={id => entriesRef.current.find(e => e.id === id)} session={session} patch={patch} onClose={() => setCleaning(null)} />}
       {info && <div className="cs-info cs-toast" role="status">{info}<button aria-label="Dismiss" onClick={() => setInfo('')}>✕</button></div>}

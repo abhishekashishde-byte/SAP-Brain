@@ -66,3 +66,22 @@
 .ch-res-pass{border-left:3px solid #22c55e}
 .ch-res-fail{border-left:3px solid #ef4444}
 .ch-res-blocked{border-left:3px solid #eab308}
+
+/* example */
+.ch-example{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #2c4a3a;background:#0f1f17;color:#bfe8cf;border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.ch-example p{margin:0;font-size:13.5px;line-height:1.5;flex:1 1 320px}
+.ch-ex-card{border-color:#2c4a3a}
+.ch-ex-pill{color:#bfe8cf;border-color:#2c4a3a;background:#0f1f17}
+.ch-show-ex{margin-top:6px}
+.ch-steps-nav button{white-space:nowrap}
+/* phones */
+@media (max-width:760px){
+  .ch-top{margin:14px 0 10px;gap:8px}
+  .ch-top .ch-title{order:3;flex-basis:100%;min-width:0;font-size:17px}
+  .ch-top .ch-meta{order:4;flex:1 1 0;width:auto;min-width:0}
+  .ch-steps-nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;border-radius:0;padding:4px 12px}
+  .ch-steps-nav::-webkit-scrollbar{display:none}
+  .ch-steps-nav button{padding:9px 10px}
+  .ch-msg{max-width:100%}
+  .ch-table{display:block;overflow-x:auto}
+}
