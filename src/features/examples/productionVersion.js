@@ -233,7 +233,7 @@ const ANALYSIS = {
   ],
   s4_findings: [
     { object: 'CM_FV_PROD_VERS_DB_UPDATE', severity: 'high', finding: 'Not released for customer use. It writes MKAL directly, without the consistency check of C223; its interface can change with an upgrade.', evidence: `line ${L("CALL FUNCTION 'CM_FV_PROD_VERS_DB_UPDATE'")}` },
-    { object: 'MATNR conversion', severity: 'medium', finding: 'Uses ALPHA conversion. In S/4HANA the material number uses the MATN1 conversion and can be 40 characters; alphanumeric numbers are converted wrongly.', evidence: `line ${L('ALPHA = IN')}` },
+    { object: 'MATNR conversion', severity: 'medium', finding: 'Uses ALPHA conversion: numeric material numbers are padded with zeros to 40 characters, while S/4HANA stores them in the MATN1 format (18 characters for numeric numbers with the standard setting). Numeric materials are therefore not found. Alphanumeric numbers are left unchanged and work.', evidence: `line ${L('ALPHA = IN')}` },
     { object: 'Authorization', severity: 'medium', finding: 'No authority check for the plant before creating versions.', evidence: 'FORM check_rows' },
     { object: 'MKAL', severity: 'low', finding: 'Table is still valid in S/4HANA; the reads are fine.', evidence: `line ${L('SELECT SINGLE @abap_true FROM mkal')}` },
   ],
@@ -303,7 +303,7 @@ const TESTS = [
   { id: 'TC-04', title: 'Wrong BOM alternative', type: 'negative', preconditions: 'BOM alternative 05 does not exist.', steps: ['Upload a row with alternative 05.'], expected: 'Red light, "BOM alternative not found".' },
   { id: 'TC-05', title: 'Deleted routing', type: 'negative', preconditions: 'Routing group counter 02 has the deletion flag.', steps: ['Upload a row with counter 02.'], expected: 'Red light, "Routing / group counter not found".' },
   { id: 'TC-06', title: 'Valid-from after valid-to', type: 'edge', preconditions: '—', steps: ['Upload a row with valid from 20280101 and valid to 20271231.'], expected: 'Red light, "Valid-from is after valid-to".' },
-  { id: 'TC-07', title: 'Alphanumeric material number', type: 'edge', preconditions: 'Material ABC-200 exists.', steps: ['Upload a row for ABC-200.'], expected: 'Found and checked. (Fails today because of the ALPHA conversion — see S/4HANA check.)' },
+  { id: 'TC-07', title: 'Numeric material number', type: 'edge', preconditions: 'Numeric material 100045 exists in the plant.', steps: ['Upload a row for 100045.'], expected: 'Found and checked. (Fails today because of the ALPHA conversion — see S/4HANA check.)' },
 ]
 
 export const EXAMPLE_PROGRAM = {
@@ -414,7 +414,7 @@ export const EXAMPLE_CHANGE = {
   fs: { meta: { title: 'Mass creation of production versions for plant rollouts', module: 'PP', solution_type: 'ALV report' }, version: '1.0', sections: FS_SECTIONS },
   code_check: {
     verdict: 'needs changes',
-    summary: 'Seven of nine requirements are covered. The overlap check and the authorization check are missing, the update uses an unreleased function module and the material conversion is wrong for alphanumeric numbers.',
+    summary: 'Seven of nine requirements are covered. The overlap check and the authorization check are missing, the update uses an unreleased function module and the material conversion is wrong for numeric numbers.',
     coverage: [
       { requirement: 'Material exists in plant', status: 'covered', where: `check_rows, line ${L('FROM marc')}`, note: '' },
       { requirement: 'Version must be new', status: 'covered', where: `check_rows, line ${L('SELECT SINGLE @abap_true FROM mkal')}`, note: '' },
@@ -428,7 +428,7 @@ export const EXAMPLE_CHANGE = {
     ],
     s4_findings: [
       { object: 'CM_FV_PROD_VERS_DB_UPDATE', finding: 'Not released; writes MKAL without the C223 consistency check. Wrap it in one class and plan replacement.', severity: 'high' },
-      { object: 'MATNR conversion', finding: 'ALPHA conversion instead of MATN1 — alphanumeric material numbers are not found.', severity: 'medium' },
+      { object: 'MATNR conversion', finding: 'ALPHA conversion instead of MATN1 — numeric material numbers are padded to 40 characters and not found.', severity: 'medium' },
     ],
     issues: [
       { severity: 'high', where: 'check_rows', issue: 'Overlapping validity is not checked (rule 7).', fix: 'Read MKAL for overlapping validity and lot size; also check rows within the file.' },
@@ -450,7 +450,7 @@ export const EXAMPLE_CHANGE = {
       { id: 'UT-02', type: 'unit', title: 'Update creates versions', preconditions: 'As UT-01', steps: ['Run without test mode', 'Display in C223'], expected: 'Versions exist with file values', data: 'Same file', result: 'pass', remarks: '' },
       { id: 'NT-01', type: 'negative', title: 'Version exists already', preconditions: 'Version 0001 exists', steps: ['Upload same row'], expected: 'Red light, no change', data: '', result: 'pass', remarks: '' },
       { id: 'NT-02', type: 'negative', title: 'Overlapping validity', preconditions: 'Version 0001 valid 2027–9999, lot size 1–99999', steps: ['Upload version 0002 with same validity and lot sizes'], expected: 'Red light "overlaps version 0001"', data: '', result: 'fail', remarks: 'Created — overlap check missing (code check issue 1).' },
-      { id: 'NT-03', type: 'negative', title: 'Alphanumeric material', preconditions: 'Material ABC-200 exists', steps: ['Upload row for ABC-200'], expected: 'Checked and created', data: '', result: 'fail', remarks: '"Material does not exist in this plant" — ALPHA conversion.' },
+      { id: 'NT-03', type: 'negative', title: 'Numeric material number', preconditions: 'Numeric material 100045 exists in plant 1000', steps: ['Upload row for 100045'], expected: 'Checked and created', data: '', result: 'fail', remarks: '"Material does not exist in this plant" — ALPHA conversion.' },
       { id: 'AU-01', type: 'authorization', title: 'User without plant authorization', preconditions: 'User without production version authorization for plant 1000', steps: ['Run update mode'], expected: 'Rows rejected, nothing created', data: '', result: 'blocked', remarks: 'Authorization object still open in FS.' },
       { id: 'IT-01', type: 'integration', title: 'MRP uses the new version', preconditions: 'Version created by upload, demand exists', steps: ['Run MRP for the material', 'Check planned order'], expected: 'Planned order uses the uploaded version', data: '', result: 'pass', remarks: '' },
       { id: 'RG-01', type: 'regression', title: 'Existing versions unchanged', preconditions: 'Snapshot of MKAL for untouched materials', steps: ['Run the upload', 'Compare MKAL'], expected: 'No differences', data: '', result: 'not run', remarks: '' },
