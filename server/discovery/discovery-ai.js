@@ -261,7 +261,8 @@ export default async function handler(req,res) {
      '"today_text":"how it works today in one short paragraph (max. 60 words)","today_points":["3-6 key facts as short bullet points: what information is kept and used, who does what, systems, volumes — only the important ones"],'+
      '"requirements":["requirements or expectations the customer stated, if any"],"open_points":["what is still to be clarified, if any"]}]}. '+
      'Never repeat the same fact in today_text and today_points. Leave a list empty when nothing applies. Objects with very little data get one or two lines — do not pad.'
-    const overallSystem=rules+' Return {"introduction":"2-4 sentences: purpose of this preliminary blueprint and what it is based on (workshops, dates)",'+
+    const overallSystem=rules+' Return {"business_process":"short name of the business process(es) covered, as a business person would title it (e.g. \\"Corrective and preventive maintenance\\" / \\"Instandhaltungsabwicklung und Wartung\\"), from the areas and objects actually discussed — never the workshop title",'+
+     '"introduction":"2-4 sentences: purpose of this preliminary blueprint and what it is based on (workshops, dates)",'+
      '"executive_summary":"4-6 sentences: scope covered, the most important findings, what is still open",'+
      '"project_identification":{"project_sponsor":"","program_manager":"","project_manager_customer":"","project_manager_sap":"","service_partner":"","project_manager_service_partner":""} (names only where the captured stakeholders clearly hold that role, else empty),'+
      '"current_situation":"3-5 sentences, high level only: the legacy landscape, the organisation and the general way of working. Do NOT go into individual objects, fields or processes — those are described in their own sections later; never repeat them here",'+

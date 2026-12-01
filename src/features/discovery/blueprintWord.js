@@ -187,33 +187,21 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   // ---------- cover ----------
   const pid = bp.project_identification || {}
   const scenario = moduleLabel || ''
-  const processName = s(workshop.title) || scenario
-  // Cover: gold rule and dark title text on white, customer, a clean two-column project list, document info.
+  const processName = s(bp.business_process) || s(workshop.title) || scenario
+  // Cover: classic title block, customer, a clean two-column project list, document info.
   const hair = { style: BorderStyle.SINGLE, size: 4, color: 'D9D9D9' }
   const noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none }
   const labelRun = text => new Paragraph({ children: [run(text, { size: 16, color: '7F7F7F' })] })
   const valueRun = v => new Paragraph({ children: [run(s(v) || '–', { size: 21, bold: !!s(v), color: s(v) ? '1F2A44' : 'BFBFBF' })] })
-  const band = new Table({
-    width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [CONTENT], layout: TableLayoutType.FIXED,
-    borders: { ...noB, top: { style: BorderStyle.SINGLE, size: 24, color: GOLD } },
-    rows: [new TableRow({ children: [new TableCell({
-      margins: { top: 360, bottom: 240, left: 0, right: 0 },
-      children: [
-        new Paragraph({ spacing: { after: 240 }, children: [run(t.coverKicker, { size: 18, color: GOLD, bold: true })] }),
-        new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: t.coverTitle, font: FONT, bold: true, size: 64, color: '1F2A44' })] }),
-        new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: processName, font: FONT, size: 30, color: '1F2A44' })] }),
-        new Paragraph({ children: [new TextRun({ text: `${t.scenarioLabel}: ${scenario}`, font: FONT, size: 20, color: '595959' })] }),
-      ],
-    })] })],
-  })
   // Project identification as label/value pairs, two per row.
   const pairs = [
     [t.projectName, workshop.project_name], [t.projectNumber, ''],
+    [t.customerName, workshop.client_name], [t.customerNumber, ''],
     [t.projectType, t.implementation], [t.startFinish, ''],
-    [t.customerNumber, ''], [t.legacy, workshop.legacy_system],
     [t.sponsor, pid.project_sponsor], [t.programManager, pid.program_manager],
     [t.pmCustomer, pid.project_manager_customer], [t.pmSap, pid.project_manager_sap],
     [t.partner, pid.service_partner], [t.pmPartner, pid.project_manager_service_partner],
+    ...(workshop.legacy_system ? [[t.legacy, workshop.legacy_system], ['', '']] : []),
   ]
   const half = dxa([1, 1], 2)
   const idTable = new Table({
@@ -236,12 +224,14 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   })
 
   const cover = [
-    band,
-    new Paragraph({ spacing: { before: 560, after: 40 }, children: [run(t.customerName, { size: 16, color: '7F7F7F' })] }),
-    new Paragraph({ spacing: { after: 480 }, children: [new TextRun({ text: s(workshop.client_name), font: FONT, bold: true, size: 40, color: '1F2A44' })] }),
+    // Title block as in the classic blueprint template.
+    new Paragraph({ border: { top: { style: BorderStyle.SINGLE, size: 36, color: GOLD, space: 1 } }, spacing: { after: 600 }, children: [] }),
+    new Paragraph({ spacing: { after: 500 }, children: [new TextRun({ text: t.title, font: 'Arial Black', bold: true, size: 64, color: GOLD })] }),
+    new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: `${t.scenario}: ${scenario.toUpperCase()}`, font: FONT, bold: true, size: 30, color: GOLD })] }),
+    new Paragraph({ spacing: { after: 900 }, children: [new TextRun({ text: `${t.process}: ${processName.toUpperCase()}`, font: FONT, bold: true, size: 30, color: GOLD })] }),
     new Paragraph({ spacing: { after: 120 }, children: [run(t.projectId, { bold: true, size: 20, color: GOLD })] }),
     idTable,
-    new Paragraph({ spacing: { before: 1400 }, children: [] }),
+    new Paragraph({ spacing: { before: 900 }, children: [] }),
     infoTable,
     new Paragraph({ children: [new PageBreak()] }),
     new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: t.toc, font: FONT, bold: true, size: 36, color: GOLD })] }),
