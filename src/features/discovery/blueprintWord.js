@@ -188,21 +188,21 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   const pid = bp.project_identification || {}
   const scenario = moduleLabel || ''
   const processName = s(workshop.title) || scenario
-  // Modern cover: dark title band with a gold accent, customer, a clean two-column project list, document info.
+  // Cover: gold rule and dark title text on white, customer, a clean two-column project list, document info.
   const hair = { style: BorderStyle.SINGLE, size: 4, color: 'D9D9D9' }
   const noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none }
   const labelRun = text => new Paragraph({ children: [run(text, { size: 16, color: '7F7F7F' })] })
   const valueRun = v => new Paragraph({ children: [run(s(v) || '–', { size: 21, bold: !!s(v), color: s(v) ? '1F2A44' : 'BFBFBF' })] })
   const band = new Table({
     width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [CONTENT], layout: TableLayoutType.FIXED,
-    borders: { ...noB, bottom: { style: BorderStyle.SINGLE, size: 36, color: GOLD } },
+    borders: { ...noB, top: { style: BorderStyle.SINGLE, size: 24, color: GOLD } },
     rows: [new TableRow({ children: [new TableCell({
-      shading: { type: ShadingType.CLEAR, fill: '1F2A44', color: 'auto' }, margins: { top: 560, bottom: 560, left: 480, right: 480 },
+      margins: { top: 360, bottom: 240, left: 0, right: 0 },
       children: [
         new Paragraph({ spacing: { after: 240 }, children: [run(t.coverKicker, { size: 18, color: GOLD, bold: true })] }),
-        new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: t.coverTitle, font: FONT, bold: true, size: 64, color: 'FFFFFF' })] }),
-        new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: processName, font: FONT, size: 30, color: 'FFFFFF' })] }),
-        new Paragraph({ children: [new TextRun({ text: `${t.scenarioLabel}: ${scenario}`, font: FONT, size: 20, color: 'C9D1E0' })] }),
+        new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: t.coverTitle, font: FONT, bold: true, size: 64, color: '1F2A44' })] }),
+        new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: processName, font: FONT, size: 30, color: '1F2A44' })] }),
+        new Paragraph({ children: [new TextRun({ text: `${t.scenarioLabel}: ${scenario}`, font: FONT, size: 20, color: '595959' })] }),
       ],
     })] })],
   })
