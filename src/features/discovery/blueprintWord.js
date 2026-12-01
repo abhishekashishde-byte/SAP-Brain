@@ -15,16 +15,20 @@ const T = {
     customerName: 'Customer Name', customerNumber: 'Customer Number', startFinish: 'Planned Start/Finish',
     sponsor: 'Project Sponsor', programManager: 'Program Manager', pmCustomer: 'Project Manager (Customer)',
     pmSap: 'Project Manager (SAP)', partner: 'SAP Service Partner(s)', pmPartner: 'Project Manager (Service Partner)',
-    docInfo: 'Document Information', version: 'Version', date: 'Date', author: 'Author', status: 'Status', draft: 'Draft – generated from the discovery workshops',
+    docInfo: 'Document Information', version: 'Version', date: 'Date', author: 'Author', status: 'Status', draft: 'Preliminary – based on the discovery workshops (Prepare phase)',
     audience: { client: 'Customer version', internal: 'Internal version' }, legacy: 'Legacy system',
     toc: 'TABLE OF CONTENTS', tocHint: 'Right-click the table of contents and choose "Update Field" if page numbers are missing.',
     intro: 'Introduction', introSub: 'Introduction', exec: 'Management / Executive Summary', refs: 'Reference Documents', howTo: 'How to Read this Document',
+    preliminary: 'Preliminary document from the Prepare phase: it reiterates what was captured in the discovery workshops. The SAP solution is not part of it; it follows in the later phases.',
+    current: 'Current Situation', legacySystems: 'Legacy Systems', sysType: 'Type', usedToday: 'Used today', notUsedToday: 'Not used today', legacyData: 'Legacy data',
+    related: 'Related gaps, interfaces, forms and risks', registers: 'Gaps, Interfaces, Forms and Reports', areaFailed: 'This area could not be written automatically — please download again.',
     howToText: [
       'Project Charter: the current situation, the proposed resolution, scope, goal, objectives, stakeholders, assumptions, constraints and risks.',
-      'Business Process Requirements: per topic, how the process runs today, the captured requirements, pain points, SAP considerations and open points.',
+      'Business Process Requirements: per topic, how the process runs today, the captured requirements, pain points and open points.',
       'Master Data Concept: per master data element, the requirements, the current systems, and data conversion needs.',
       'Gaps, Interfaces, Forms and Reports: the registers captured in the workshops.',
-      'Open Points and Next Steps, followed by the sign-off.',
+      'Open Points and Next Steps.',
+      'This is a preliminary document from the Prepare phase: it describes the current situation and the requirements. The solution parts are left blank and are completed in the following phases.',
     ],
     noRefs: 'No reference documents recorded.', refDoc: 'Document / session', refDate: 'Date', refType: 'Type', session: 'Workshop session', meeting: 'Recorded meeting', requested: 'Requested document',
     charter: 'Project Charter', overview: 'Project Overview', current: 'Current Situation', currentHint: '"As-is" situation',
@@ -33,17 +37,17 @@ const T = {
     solution: 'Solution/Service Description', goal: 'Project Goal', objectives: 'Project Objectives',
     objectivesHint: 'Aligned to the project goal; specific, measurable, accountable, realistic and time-bound where the captured data allows.',
     objective: 'Objective', measure: 'Measure of success',
-    stakeholders: 'Project Stakeholders', name: 'Name', organisation: 'Organisation', role: 'Function / role', projectRole: 'Project role', responsible: 'Responsible for',
+    stakeholders: 'Participants and Stakeholders', name: 'Name', organisation: 'Organisation', role: 'Function / role', projectRole: 'Project role', responsible: 'Responsible for',
     assumptions: 'Assumptions and Constraints', assumptionsBox: 'Assumptions', constraintsBox: 'Constraints', dependencies: 'Dependencies',
     risks: 'Risk Assessment', risk: 'Risk', probability: 'Probability', impact: 'Impact', mitigation: 'Mitigation',
-    processes: 'Business Process Requirements', processesIntro: 'Per topic discussed in the workshops: how the process runs today, what is required, the pain points, how SAP standard could cover it and what is still open.',
+    processes: 'Processes and Background Jobs', processesIntro: 'Per topic discussed in the workshops: how the process runs today, what is required, the pain points and what is still open.',
     painGoals: 'Pain Points and Goals', kind: 'Type', pain: 'Pain point', goalKind: 'Goal', priority: 'Priority', kpi: 'KPI / baseline',
-    asIs: 'Current process (as-is)', requirements: 'Requirements', painPoints: 'Pain points', sapConsiderations: 'SAP considerations', openPoints: 'Open points',
+    asIs: 'How it works today', requirements: 'Requirements', painPoints: 'Pain points', sapConsiderations: 'SAP considerations', openPoints: 'Open points',
     masterData: 'Master Data Concept', masterDataIntro: 'This section states the master data elements needed to operate the solution: requirements, the systems that hold the data today, data conversion from the legacy system, and the organisation of data maintenance.',
     volumes: 'Data Volumes', metric: 'Data', value: 'Volume', source: 'Source', approx: 'approx.',
     element: 'Master Data Element', reqExp: 'Requirements & Expectations', systemsList: 'Systems List', system: 'System', facility: 'Facility', bu: 'Business Unit',
     replaced: 'Replaced', notReplaced: 'Not replaced', iface: 'Interface', unclear: 'Not yet clear', note: 'Note',
-    conversion: 'Data Conversion Requirements', volume: 'Volume', sourceData: 'Source', fields: 'Legacy fields and mapping', quality: 'Data quality / cleansing', approach: 'Migration approach',
+    conversion: 'Data Conversion Requirements', volume: 'Volume', sourceData: 'Source', fields: 'Legacy fields', quality: 'Data quality / cleansing', approach: 'Migration approach',
     maintenance: 'Data Maintenance and Responsibilities',
     gaps: 'Gaps and Development Requirements (RICEFW)', no: 'No.', gapTitle: 'Gap / requirement', gapType: 'Type', ricefw: 'RICEFW', size: 'Size', solutionIdea: 'Solution idea',
     interfaces: 'Interfaces', ifName: 'Interface', partnerSystem: 'Partner system', direction: 'Direction', data: 'Data', frequency: 'Frequency', technology: 'Technology',
@@ -61,16 +65,20 @@ const T = {
     customerName: 'Kundenname', customerNumber: 'Kundennummer', startFinish: 'Geplanter Start/Ende',
     sponsor: 'Projektsponsor', programManager: 'Programmmanager', pmCustomer: 'Projektleiter (Kunde)',
     pmSap: 'Projektleiter (SAP)', partner: 'SAP-Servicepartner', pmPartner: 'Projektleiter (Servicepartner)',
-    docInfo: 'Dokumentinformationen', version: 'Version', date: 'Datum', author: 'Autor', status: 'Status', draft: 'Entwurf – erstellt aus den Discovery-Workshops',
+    docInfo: 'Dokumentinformationen', version: 'Version', date: 'Datum', author: 'Autor', status: 'Status', draft: 'Vorläufig – auf Basis der Discovery-Workshops (Prepare-Phase)',
     audience: { client: 'Kundenversion', internal: 'Interne Version' }, legacy: 'Altsystem',
     toc: 'INHALTSVERZEICHNIS', tocHint: 'Falls Seitenzahlen fehlen: Rechtsklick auf das Inhaltsverzeichnis → "Felder aktualisieren".',
     intro: 'Einleitung', introSub: 'Einleitung', exec: 'Management Summary', refs: 'Referenzdokumente', howTo: 'Aufbau dieses Dokuments',
+    preliminary: 'Vorläufiges Dokument aus der Prepare-Phase: Es gibt wieder, was in den Discovery-Workshops erfasst wurde. Die SAP-Lösung ist nicht Bestandteil; sie folgt in den späteren Phasen.',
+    current: 'Ist-Situation', legacySystems: 'Altsysteme', sysType: 'Art', usedToday: 'Heute genutzt', notUsedToday: 'Heute nicht genutzt', legacyData: 'Daten im Altsystem',
+    related: 'Zugehörige Lücken, Schnittstellen, Formulare und Risiken', registers: 'Lücken, Schnittstellen, Formulare und Berichte', areaFailed: 'Dieser Bereich konnte nicht automatisch erstellt werden – bitte erneut herunterladen.',
     howToText: [
       'Projektauftrag: Ist-Situation, vorgeschlagene Lösung, Umfang, Ziel, Projektziele, Stakeholder, Annahmen, Rahmenbedingungen und Risiken.',
-      'Anforderungen an die Geschäftsprozesse: je Thema der heutige Ablauf, die erfassten Anforderungen, Schwachstellen, SAP-Überlegungen und offene Punkte.',
+      'Anforderungen an die Geschäftsprozesse: je Thema der heutige Ablauf, die erfassten Anforderungen, Schwachstellen und offene Punkte.',
       'Stammdatenkonzept: je Stammdatenobjekt die Anforderungen, die heutigen Systeme und der Bedarf an Datenübernahme.',
       'Lücken, Schnittstellen, Formulare und Berichte: die in den Workshops erfassten Listen.',
-      'Offene Punkte und nächste Schritte, danach die Freigabe.',
+      'Offene Punkte und nächste Schritte.',
+      'Dies ist ein vorläufiges Dokument aus der Prepare-Phase: Es beschreibt die Ist-Situation und die Anforderungen. Die Lösungsteile bleiben leer und werden in den folgenden Phasen ergänzt.',
     ],
     noRefs: 'Keine Referenzdokumente erfasst.', refDoc: 'Dokument / Termin', refDate: 'Datum', refType: 'Art', session: 'Workshop-Termin', meeting: 'Aufgezeichnetes Meeting', requested: 'Angefordertes Dokument',
     charter: 'Projektauftrag', overview: 'Projektüberblick', current: 'Ist-Situation', currentHint: 'Wie es heute läuft',
@@ -79,17 +87,17 @@ const T = {
     solution: 'Lösungsbeschreibung', goal: 'Projektziel', objectives: 'Projektziele',
     objectivesHint: 'Abgeleitet vom Projektziel; spezifisch, messbar, zuordenbar, realistisch und terminiert, soweit die erfassten Daten es erlauben.',
     objective: 'Ziel', measure: 'Erfolgsmessung',
-    stakeholders: 'Projektbeteiligte', name: 'Name', organisation: 'Organisation', role: 'Funktion / Rolle', projectRole: 'Projektrolle', responsible: 'Verantwortlich für',
+    stakeholders: 'Teilnehmer und Beteiligte', name: 'Name', organisation: 'Organisation', role: 'Funktion / Rolle', projectRole: 'Projektrolle', responsible: 'Verantwortlich für',
     assumptions: 'Annahmen und Rahmenbedingungen', assumptionsBox: 'Annahmen', constraintsBox: 'Rahmenbedingungen', dependencies: 'Abhängigkeiten',
     risks: 'Risikobewertung', risk: 'Risiko', probability: 'Wahrscheinlichkeit', impact: 'Auswirkung', mitigation: 'Maßnahme',
-    processes: 'Anforderungen an die Geschäftsprozesse', processesIntro: 'Je in den Workshops besprochenem Thema: wie der Prozess heute läuft, was benötigt wird, die Schwachstellen, wie der SAP-Standard es abdecken könnte und was noch offen ist.',
+    processes: 'Prozesse und Hintergrundjobs', processesIntro: 'Je in den Workshops besprochenem Thema: wie der Prozess heute läuft, was benötigt wird, die Schwachstellen und was noch offen ist.',
     painGoals: 'Schwachstellen und Ziele', kind: 'Art', pain: 'Schwachstelle', goalKind: 'Ziel', priority: 'Priorität', kpi: 'KPI / Ausgangswert',
-    asIs: 'Heutiger Prozess (Ist)', requirements: 'Anforderungen', painPoints: 'Schwachstellen', sapConsiderations: 'SAP-Überlegungen', openPoints: 'Offene Punkte',
+    asIs: 'Wie es heute läuft', requirements: 'Anforderungen', painPoints: 'Schwachstellen', sapConsiderations: 'SAP-Überlegungen', openPoints: 'Offene Punkte',
     masterData: 'Stammdatenkonzept', masterDataIntro: 'Dieser Abschnitt beschreibt die Stammdaten, die für den Betrieb der Lösung benötigt werden: Anforderungen, die Systeme, in denen die Daten heute liegen, die Datenübernahme aus dem Altsystem und die Organisation der Datenpflege.',
     volumes: 'Datenmengen', metric: 'Daten', value: 'Menge', source: 'Quelle', approx: 'ca.',
     element: 'Stammdatenobjekt', reqExp: 'Anforderungen & Erwartungen', systemsList: 'Systemliste', system: 'System', facility: 'Standort', bu: 'Geschäftsbereich',
     replaced: 'Abgelöst', notReplaced: 'Nicht abgelöst', iface: 'Schnittstelle', unclear: 'Noch offen', note: 'Hinweis',
-    conversion: 'Anforderungen an die Datenübernahme', volume: 'Menge', sourceData: 'Quelle', fields: 'Altsystemfelder und Zuordnung', quality: 'Datenqualität / Bereinigung', approach: 'Vorgehen bei der Übernahme',
+    conversion: 'Anforderungen an die Datenübernahme', volume: 'Menge', sourceData: 'Quelle', fields: 'Felder im Altsystem', quality: 'Datenqualität / Bereinigung', approach: 'Vorgehen bei der Übernahme',
     maintenance: 'Datenpflege und Verantwortlichkeiten',
     gaps: 'Lücken und Entwicklungsbedarf (RICEFW)', no: 'Nr.', gapTitle: 'Lücke / Anforderung', gapType: 'Art', ricefw: 'RICEFW', size: 'Größe', solutionIdea: 'Lösungsidee',
     interfaces: 'Schnittstellen', ifName: 'Schnittstelle', partnerSystem: 'Partnersystem', direction: 'Richtung', data: 'Daten', frequency: 'Häufigkeit', technology: 'Technologie',
@@ -154,6 +162,8 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
       ] })),
     })
   }
+  // Solution parts stay empty in this preliminary document: a few blank lines to write in later.
+  const blank = () => [new Paragraph({ children: [] }), new Paragraph({ children: [] }), new Paragraph({ children: [] })]
   const gap = () => new Paragraph({ spacing: { after: 160 }, children: [] })
   // Register table: header row grey, body rows thin lines.
   const CONTENT = 9525 // A4 width minus margins, in twips
@@ -221,111 +231,74 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   ]
   const intro = [
     h1(t.intro),
-    h2(t.introSub), ...paras(bp.introduction),
+    h2(t.introSub), ...paras(bp.introduction), para(t.preliminary, { run: { italics: true, color: '595959' } }),
     h2(t.exec), ...paras(bp.executive_summary),
     h2(t.refs), refRows.length ? grid([t.refDoc, t.refDate, t.refType], refRows, [5, 1.5, 2]) : para(t.noRefs, { run: { italics: true, color: '7F7F7F' } }),
-    h2(t.howTo), ...t.howToText.map(bullet),
+    ...((tables.stakeholders || []).length ? [h2(t.stakeholders), grid([t.name, t.organisation, t.role, t.projectRole, t.responsible],
+      tables.stakeholders.map(x => [x.name, x.organisation, x.function_role, x.project_role, (x.responsible_for || []).join(', ')]), [2, 2, 2, 2, 2.5])] : []),
   ]
 
-  // ---------- 2 Project Charter ----------
-  const raid = tables.raid || []
-  const charter = [
-    h1(t.charter),
-    h2(t.overview),
-    box(t.current, t.currentHint, paras(bp.current_situation)), gap(),
-    box(t.proposed, t.proposedHint, paras(bp.proposed_resolution)),
-    h2(t.scope),
-    box(t.solution, t.scopeHint, paras(bp.solution_description)), gap(),
-    box(t.goal, '', paras(bp.project_goal)),
-    h2(t.objectives),
-    para(t.objectivesHint, { run: { size: 17, color: '404040' } }),
-    grid([t.objective, t.measure], (bp.objectives || []).map(o => [o.objective, o.measure]), [3, 2]),
-    h2(t.stakeholders),
-    grid([t.name, t.organisation, t.role, t.projectRole, t.responsible],
-      (tables.stakeholders || []).map(x => [x.name, x.organisation, x.function_role, x.project_role, (x.responsible_for || []).join(', ')]), [2, 2, 2, 2, 2.5]),
-    h2(t.assumptions),
-    box(t.assumptionsBox, '', bullets([...(bp.assumptions || []), ...raid.filter(x => x.kind === 'assumption').map(x => x.text)])), gap(),
-    box(t.constraintsBox, '', bullets(bp.constraints)), gap(),
-    ...(raid.some(x => x.kind === 'dependency') ? [box(t.dependencies, '', bullets(raid.filter(x => x.kind === 'dependency').map(x => x.text)))] : []),
-    h2(t.risks),
-    grid([t.risk, t.probability, t.impact, t.mitigation, t.status],
-      raid.filter(x => x.kind === 'risk').map(x => [x.text, nice(x.probability), nice(x.impact), x.mitigation, nice(x.status)]), [3.6, 1.6, 1.3, 2.8, 1.2]),
-  ]
-
-  // ---------- 3 Business Process Requirements ----------
+  // ---------- 2 Current situation ----------
   const drivers = tables.drivers || []
-  const processes = [
-    h1(t.processes),
-    para(t.processesIntro),
+  const sizing = (tables.sizing || []).filter(x => s(x.value))
+  const systems = tables.sourceSystems || []
+  const current = [
+    h1(t.current),
+    ...paras(bp.current_situation),
+    ...(systems.length ? [h2(t.legacySystems), grid([t.system, t.sysType, t.version, t.note], systems.map(x => [x.name, nice(x.system_type), x.version, x.notes]), [2.2, 1.6, 1.2, 4])] : []),
+    ...(sizing.length ? [h2(t.volumes), grid([t.metric, t.value, t.source, t.note],
+      sizing.map(x => [x.custom_label || sizingLabels[x.metric_id] || nice(x.metric_id), `${x.approx ? t.approx + ' ' : ''}${x.value}${x.custom_unit ? ' ' + x.custom_unit : ''}`, x.source, x.note]), [3, 1.5, 2, 3])] : []),
     ...(drivers.length ? [h2(t.painGoals), grid([t.kind, t.item, t.priority, t.kpi],
       drivers.map(x => [x.kind === 'pain' ? t.pain : t.goalKind, x.text, nice(x.priority), [x.kpi, x.baseline].filter(Boolean).join(' / ')]), [1.2, 5, 1.2, 2.5])] : []),
-    ...(bp.processes || []).flatMap(pr => [
-      h2([pr.area, pr.process].filter(Boolean).join(' – ')),
-      box(t.asIs, '', paras(pr.as_is)), gap(),
-      h3(t.requirements), ...bullets(pr.requirements),
-      ...(pr.pain_points?.length ? [h3(t.painPoints), ...bullets(pr.pain_points)] : []),
-      h3(t.sapConsiderations), ...paras(pr.sap_considerations),
-      ...(pr.open_points?.length ? [h3(t.openPoints), ...bullets(pr.open_points)] : []),
+  ]
+
+  // ---------- 3 One chapter per SAP area, one section per object ----------
+  const listBlock = (label, list) => (list || []).filter(x => s(x)).length ? [h3(label), ...bullets(list)] : []
+  const areas = (bp.areas || []).flatMap(a => [
+    h1(a.title),
+    ...(s(a.summary) ? paras(a.summary) : []),
+    ...(a.failed ? [para(t.areaFailed, { run: { italics: true, color: 'C00000' } })] : []),
+    ...(a.objects || []).flatMap(o => [
+      h2(o.title),
+      ...(s(o.overview) ? [para(o.overview, { run: { bold: false } })] : []),
+      box(t.asIs, '', paras(o.current_situation)), gap(),
+      ...listBlock(t.usedToday, o.used_today),
+      ...listBlock(t.notUsedToday, o.not_used_today),
+      ...listBlock(t.requirements, o.requirements),
+      ...listBlock(t.legacyData, o.legacy_data),
+      ...listBlock(t.related, o.related),
+      ...listBlock(t.openPoints, o.open_points),
     ]),
-  ]
+  ])
 
-  // ---------- 4 Master Data Concept ----------
-  const metricLabel = sizingLabels
-  const sizing = (tables.sizing || []).filter(x => s(x.value))
-  const mark = b => (b ? '✓' : '')
-  const masterData = [
-    h1(t.masterData),
-    para(t.masterDataIntro),
-    ...(sizing.length ? [h2(t.volumes), grid([t.metric, t.value, t.source, t.note],
-      sizing.map(x => [x.custom_label || metricLabel[x.metric_id] || nice(x.metric_id), `${x.approx ? t.approx + ' ' : ''}${x.value}${x.custom_unit ? ' ' + x.custom_unit : ''}`, x.source, x.note]), [3, 1.5, 2, 3])] : []),
-    ...(bp.master_data || []).flatMap(m => {
-      const c = m.conversion || {}
-      const convRows = [[t.volume, c.volume], [t.sourceData, c.source], [t.quality, c.quality], [t.approach, c.approach]].filter(([, v]) => s(v))
-      return [
-        h2(`${t.element}: ${s(m.element)}`),
-        h3(t.reqExp), ...bullets(m.requirements),
-        h3(t.systemsList),
-        grid([t.system, t.facility, t.bu, t.replaced, t.notReplaced, t.iface, t.note],
-          (m.systems || []).map(x => [x.system, x.facility, x.business_unit, mark(x.sap_treatment === 'replaced'), mark(x.sap_treatment === 'not_replaced'), mark(x.sap_treatment === 'interface'),
-            [x.sap_treatment === 'unclear' ? t.unclear : '', x.note].filter(Boolean).join(' – ')]), [2.1, 1.3, 1.4, 1.35, 1.45, 1.4, 2.4]),
-        h3(t.conversion),
-        ...(convRows.length ? [kv(convRows)] : []),
-        ...(c.fields?.length ? [new Paragraph({ spacing: { before: 120, after: 60 }, children: [run(t.fields, { bold: true })] }), ...bullets(c.fields)] : []),
-        ...(!convRows.length && !c.fields?.length ? [para(t.notDiscussed, { run: { italics: true, color: '7F7F7F' } })] : []),
-        ...(s(m.maintenance) ? [h3(t.maintenance), ...paras(m.maintenance)] : []),
-        ...(m.open_points?.length ? [h3(t.openPoints), ...bullets(m.open_points)] : []),
-      ]
-    }),
-  ]
+  // ---------- 4 Processes and jobs ----------
+  const processes = (bp.processes || []).length ? [
+    h1(t.processes),
+    ...bp.processes.flatMap(pr => [h3(pr.process), ...paras(pr.summary)]),
+  ] : []
 
-  // ---------- 5–7 Registers ----------
+  // ---------- 5 Registers as captured (only when something was captured) ----------
   const gaps = (tables.gaps || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0))
-  const registers = [
-    h1(t.gaps),
-    grid([t.no, t.gapTitle, t.gapType, t.ricefw, t.size, t.priority, t.status, t.solutionIdea],
-      gaps.map(g => [g.seq, [g.title, g.description].filter(Boolean).join(' – '), nice(g.gap_type), nice(g.ricefw), g.size, nice(g.priority), nice(g.status), g.solution_idea]), [0.7, 3.25, 1.7, 1.5, 0.75, 1.15, 1.05, 2.3]),
-    h1(t.interfaces),
-    grid([t.ifName, t.partnerSystem, t.direction, t.data, t.frequency, t.technology, t.status],
-      (tables.interfaces || []).map(x => [x.name, x.partner_system, nice(x.direction), x.data_text, x.frequency, x.technology, nice(x.status)]), [1.9, 1.5, 1.3, 2.3, 1.4, 1.5, 1.1]),
-    h1(t.forms),
-    grid([t.formName, t.formKind, t.usedBy, t.frequency, t.todayIn, t.note],
-      (tables.formsReports || []).map(x => [x.name, nice(x.kind), x.used_by, x.frequency, x.today_in, [x.decision, x.note].filter(Boolean).join(' – ')]), [2.5, 1, 1.6, 1.2, 1.6, 2.6]),
-  ]
+  const ifs = tables.interfaces || [], forms = tables.formsReports || []
+  const registers = gaps.length || ifs.length || forms.length ? [
+    h1(t.registers),
+    ...(gaps.length ? [h2(t.gaps), grid([t.no, t.gapTitle, t.gapType, t.ricefw, t.size, t.priority, t.status],
+      gaps.map(g => [g.seq, [g.title, g.description].filter(Boolean).join(' – '), nice(g.gap_type), nice(g.ricefw), g.size, nice(g.priority), nice(g.status)]), [0.7, 5, 1.7, 1.5, 0.75, 1.15, 1.05])] : []),
+    ...(ifs.length ? [h2(t.interfaces), grid([t.ifName, t.partnerSystem, t.direction, t.data, t.frequency, t.technology, t.status],
+      ifs.map(x => [x.name, x.partner_system, nice(x.direction), x.data_text, x.frequency, x.technology, nice(x.status)]), [1.9, 1.5, 1.3, 2.3, 1.4, 1.5, 1.1])] : []),
+    ...(forms.length ? [h2(t.forms), grid([t.formName, t.formKind, t.usedBy, t.frequency, t.todayIn, t.note],
+      forms.map(x => [x.name, nice(x.kind), x.used_by, x.frequency, x.today_in, x.note]), [2.5, 1, 1.6, 1.2, 1.6, 2.6])] : []),
+  ] : []
 
-  // ---------- 8 Open points, 9 Sign-off ----------
+  // ---------- 6 Open points and next steps ----------
   const openTodos = (tables.todos || []).filter(x => !x.done)
   const openRequests = (tables.requests || []).filter(x => !['received', 'done', 'dropped'].includes(x.status))
   const closing = [
     h1(t.next),
     h2(t.nextPhase), ...bullets(bp.next_steps),
-    h2(t.actions), grid([t.action, t.owner, t.due], openTodos.map(x => [x.text, x.owner, fmtDate(x.due_date, lang)]), [5, 2, 1.4]),
+    ...(openTodos.length ? [h2(t.actions), grid([t.action, t.owner, t.due], openTodos.map(x => [x.text, x.owner, fmtDate(x.due_date, lang)]), [5, 2, 1.4])] : []),
     ...(openRequests.length ? [h2(t.requests), grid([t.item, t.due, t.status], openRequests.map(x => [x.item, fmtDate(x.due_date, lang), nice(x.status)]), [5, 1.4, 1.4])] : []),
     ...((tables.parking || []).length ? [h2(t.parking), ...bullets(tables.parking.map(x => x.text))] : []),
-    h1(t.signoff),
-    para(t.signoffText),
-    grid([t.name, t.role, t.signature, t.date], [['', t.sponsor, '', ''], ['', t.pmCustomer, '', ''], ['', t.pmPartner, '', ''], ['', '', '', '']], [2.5, 2.5, 3, 1.4]),
-    h2(t.history),
-    grid([t.version, t.date, t.author, t.change], [['0.1', fmtDate(today, lang), s(workshop.consultant_name), t.generated]], [1, 1.4, 2, 4]),
   ]
 
   const footer = new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [
@@ -350,7 +323,7 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     sections: [
       { properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1247, right: 1134 } }, titlePage: true },
         headers: { default: header }, footers: { default: footer },
-        children: [...cover, ...intro, ...charter, ...processes, ...masterData, ...registers, ...closing] },
+        children: [...cover, ...intro, ...current, ...areas, ...processes, ...registers, ...closing] },
     ],
   })
   const blob = await Packer.toBlob(doc)
