@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { WaniLogo, WaniWordmark } from '../../pages/Login.jsx'
 import SectionNav from '../../components/SectionNav.jsx'
 import {
@@ -9,6 +9,7 @@ import {
   RICEFW, RICEFW_LABEL, startChange, linkToChange, unlinkFromChange,
 } from './exploreData.js'
 import './Explore.css'
+const AnonymiseDialog = lazy(() => import('./AnonymiseDialog.jsx'))
 
 const url = (q = {}) => '/explore?' + new URLSearchParams({ module: 'pm', ...q }).toString()
 const fmt = d => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''
@@ -637,6 +638,7 @@ function Overview({ data, lang, t, session, setCross, setPoints, go }) {
   const titleOf = id => objects.find(o => o.id === id)?.title || id
   const area = id => objects.find(o => o.id === id)?.area
   const [topic, setTopic] = useState(null)
+  const [anon, setAnon] = useState(false)
   const rows = areas.map(a => { const its = items.filter(i => area(i.object_id) === a.id); return { a, its, d: its.filter(decided).length } }).filter(r => r.its.length)
   const impossible = items.filter(i => i.ai?.impossible)
   const topics = CROSS_TOPICS.map(c => {
@@ -676,6 +678,12 @@ function Overview({ data, lang, t, session, setCross, setPoints, go }) {
       {apps.length > 0 && <section className="ex-group"><h3>Apps & T-codes chosen <span>{apps.length}</span></h3>
         <ul className="ex-applist ex-applist-flat">{apps.map((x, i) => <li key={i}><div><strong>{x.name}</strong><span className="ex-ids">{x.app_id && <code>{x.app_id}</code>}{x.tcode && <code>{x.tcode}</code>}{x.object}{x.role ? ' · ' + x.role : ''}</span></div></li>)}</ul>
       </section>}
+
+      <section className="ex-group"><h3>Customer data</h3>
+        <div className="ex-anon"><p>Replace the customer's name, people, sites and contacts with generic terms — in this project, its Prepare workshop and the changes started from it. Screens and everything sent to the AI then only see the generic terms.</p>
+          <button className="ex-btn" onClick={() => setAnon(true)}>Anonymise project data</button></div>
+      </section>
+      {anon && <Suspense fallback={null}><AnonymiseDialog session={session} exploreProjectId={project.id} onClose={() => setAnon(false)} /></Suspense>}
 
       <p className="ex-foot"><button className="ex-link ex-quietlink" onClick={remove}>Delete this Explore project</button></p>
     </div>

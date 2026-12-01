@@ -1,5 +1,5 @@
 import { SectionTabs, SectionBar } from '../../components/SectionNav.jsx'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../supabaseClient'
 import { discoveryCatalog, discoveryCounts, activeModule, activeModuleKey, moduleKeyFor, MODULE_STORAGE_KEY, DISCOVERY_MODULES, scopeIncludes, decisionsEnabled, withoutDecisions } from './catalog.js'
 import { loadWorkshops,createWorkshop,updateWorkshop,removeWorkshop,loadEntries,loadTodos,createTodo,updateTodo,removeTodo,entryKey,createEntryQueue,saveEntry,saveMinutes,loadMinutes,loadSourceSystems,addSourceSystem,changeSourceSystem,deleteSourceSystem,loadObjectSources,saveObjectSources,loadLegacyFields,createLegacyField,updateLegacyField,deleteLegacyField,loadProcessEntries,createProcessQueue,loadHints,reviewHint,updateHint } from './data.js'
@@ -12,6 +12,7 @@ import {processCatalog} from './processCatalog.js'
 import {exportCSV,exportJSON,exportMarkdown,exportXLSX,printReport,exportScopePack} from './exports.js'
 import {coverageByArea,downloadStatusReport} from './statusReport.js'
 import {downloadBlueprint} from './blueprintWord.js'
+const AnonymiseDialog=lazy(()=>import('../explore/AnonymiseDialog.jsx'))
 import {SIZING_METRICS} from './firstCallData.js'
 import FirstCall,{FIRST_CALL_SECTIONS} from './FirstCall.jsx'
 import {loadFirstCall,addFirstCall,removeFirstCall,createFirstCallQueue,SIZING_LINKS} from './firstCallData.js'
@@ -158,6 +159,7 @@ export default function DiscoveryWorkshop({session}) {
  const [reportBusy,setReportBusy]=useState(false)
  const [bpBusy,setBpBusy]=useState(false)
  const [wbBusy,setWbBusy]=useState(false)
+ const [anonOpen,setAnonOpen]=useState(false)
  const [corrBusy,setCorrBusy]=useState(false)
  const [corrections,setCorrections]=useState(null)
  const [corrPicked,setCorrPicked]=useState({})
@@ -822,6 +824,8 @@ export default function DiscoveryWorkshop({session}) {
  <button type="button" className="dw-button" disabled={corrBusy} title="Upload a report you corrected in Word — Wani finds your changes and updates the workshop" onClick={()=>corrInput.current?.click()}>{corrBusy?'Comparing… (up to a minute)':'Upload corrected report'}</button>
  <input ref={corrInput} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';readCorrectedReport(f)}}/></div>
  <div className="dw-report-box"><div><strong>Workshop results (Excel)</strong><span className="dw-caption">Wani structures everything captured into a readable workbook: overview and management summary, findings per object grouped into topics (today / requirement / to clarify), one list of all open points, processes, systems and interfaces, legacy fields and stakeholders. Uses the language and customer/internal choice of the report above.</span></div><button className="dw-button dw-primary" disabled={wbBusy} onClick={makeWorkbook}>{wbBusy?'Structuring workbook… (1–2 minutes)':'Download Excel (.xlsx)'}</button></div>
+ <div className="dw-report-box"><div><strong>Anonymise project data</strong><span className="dw-caption">Replace the customer's name, people, sites and contacts with generic terms — in this workshop, all its sessions, the Explore project built on it and its changes. Screens and everything sent to the AI then only see the generic terms.</span></div><button className="dw-button" onClick={()=>setAnonOpen(true)}>Anonymise…</button></div>
+ {anonOpen&&<Suspense fallback={null}><AnonymiseDialog session={session} workshopId={workshop.id} onClose={()=>setAnonOpen(false)}/></Suspense>}
  <div className="dw-report-box"><div><strong>Business Blueprint (Word)</strong><span className="dw-caption">Preliminary blueprint from the Prepare phase: management summary, current situation, then per SAP area and object everything captured in Wani — how it works today, what is used and not used, requirements, legacy data, related gaps, open points. No solution; that follows in the later phases. Uses the language and customer/internal choice of the report above.</span></div><button className="dw-button dw-primary" disabled={bpBusy} onClick={makeBlueprint}>{bpBusy?'Writing blueprint… (1–2 minutes)':'Download Business Blueprint (.docx)'}</button></div>
  {corrections&&<div className="dw-corrections" role="region" aria-label="Changes found in the corrected report">
   <div className="dw-corrections-head"><div><strong>{corrections.changes.length?`${corrections.changes.length} change${corrections.changes.length===1?'':'s'} found in ${corrections.fileName}`:`No factual changes found in ${corrections.fileName}`}</strong><span className="dw-caption">{corrections.comparedWith==='original'?'Compared with the report Wani generated.':'Original not found — compared with the captured workshop data.'}{corrections.styleOnly?` ${corrections.styleOnly} wording-only edit${corrections.styleOnly===1?'':'s'} ignored.`:''} Selected changes go through transcript analysis: clear ones update the fields directly, the rest wait for your review — each marked "via report correction".</span></div><button className="dw-button" onClick={()=>setCorrections(null)}>Close</button></div>

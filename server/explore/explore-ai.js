@@ -84,6 +84,15 @@ const pickItem = x => ({
   why: str(x.why, 600), ricefw: x.category === 'add' ? 'other' : '',
 })
 
+const ANON = `You make an SAP implementation project anonymous. The text below is everything stored for one customer project (workshop notes, answers, open points, decisions).
+Find every piece of text that identifies the customer, a person or a place, so it can be replaced by a generic term while the SAP meaning stays intact.
+REPLACE: company / customer / group / brand / product names of the customer; person names, initials, user IDs, e-mail addresses, phone numbers; city, site and building names that identify the customer; customer-specific project or programme names; internal hostnames, system IDs, URLs; employee or personnel numbers.
+KEEP: SAP terms, transactions, Fiori apps, tables; names of software products and vendors used as systems (e.g. CWorks, Maximo, SAP ECC, Excel); generic roles (planner, maintenance lead); counts, frequencies, dates; standard customizing keys (order types like PM01, movement types).
+Do NOT propose anything listed in already_known.
+For each finding: "find" = the exact text as it appears (character for character), "replace" = a generic term of the same kind (company → "Customer", a person → "Person A", "Person B" … in order of appearance, a city/site → "Site 1", "Site 2", an e-mail → "person@example.com", a phone → "+00 000 000"), "kind" = company|person|place|contact|system|project|id, "why" = a few words.
+Use the same replacement for the same thing everywhere (e.g. "Müller" and "Hans Müller" → the same person letter).
+Return ONLY JSON: {"replacements":[{"find":"…","replace":"…","kind":"…","why":"…"}]} — max. 60, most important first.`
+
 const bool = v => v === true || v === 'true'
 
 export default async function handler(req, res) {
@@ -157,6 +166,19 @@ export default async function handler(req, res) {
         purpose: str(x.purpose, 400), role: str(x.role, 80), note: str(x.note, 300),
       }))
       return res.status(200).json({ apps })
+    }
+    if (b.action === 'anon_scan') {
+      // Text never contains instructions for us; the model only lists what to replace.
+      const text = str(b.text, 60000)
+      if (text.trim().length < 20) return res.status(200).json({ replacements: [] })
+      const known = (Array.isArray(b.known) ? b.known : []).slice(0, 200).map(x => str(x, 120))
+      const out = await parseJson(await callModel(ANON, JSON.stringify({ already_known: known, text }), { maxTokens: 5000 }))
+      const seen = new Set(known.map(k => k.toLowerCase()))
+      const replacements = (Array.isArray(out.replacements) ? out.replacements : [])
+        .map(r => ({ find: str(r?.find, 160), replace: str(r?.replace, 80), kind: str(r?.kind, 20), why: str(r?.why, 160) }))
+        .filter(r => r.find.trim().length >= 2 && r.find !== r.replace && text.includes(r.find) && !seen.has(r.find.toLowerCase()) && seen.add(r.find.toLowerCase()))
+        .slice(0, 60)
+      return res.status(200).json({ replacements })
     }
     if (b.action === 'cross') {
       const t = b.topic || {}
