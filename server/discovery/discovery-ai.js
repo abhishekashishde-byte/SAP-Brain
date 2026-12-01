@@ -276,11 +276,35 @@ export default async function handler(req,res) {
       runStructured(wbOverallSystem,wbOverallInput,v=>v&&typeof v.executive_summary==='string',8000),
       ...areaIds.map(a=>runStructured(wbObjSystem,areaInput(a,byArea[a]),v=>v&&Array.isArray(v.objects),12000).catch(e=>({error:e.message,objects:[]}))),
      ])
+     // Every captured object gets a section. The AI result is matched by id (or title as a
+     // fallback); if the AI gave nothing usable for an object, its captured data is listed
+     // as it is, so the sheet is never empty.
+     const plain=v=>v==null?'':Array.isArray(v)?v.join(', '):typeof v==='object'?Object.values(v).filter(x=>typeof x==='string'||typeof x==='number').join(', '):String(v)
+     const fallbackTopics=id=>{
+      const rows=[]
+      for(const e of bpEntries.filter(e=>e.object_id===id)){
+       const v=e.value||{},lab=rawLabels[e.item_id]
+       const name=typeof lab==='string'?lab:(v.label||v.text||e.item_id)
+       if(e.item_type==='field'||e.item_type==='custom_field'){if(v.note||v.mark==='clarify')rows.push({topic:str(name,80),today:str(v.note,700),requirement:'',to_clarify:v.mark==='clarify'?(de?'Zu klären':'To clarify'):''})}
+       else if(e.item_type==='question'||e.item_type==='custom_question'){const ans=plain(v.answer);if(ans||v.note)rows.push({topic:str(name,80),today:str([ans,v.other,v.note].filter(Boolean).join(' — '),700),requirement:'',to_clarify:''})}
+       else if(['legacy_today','note'].includes(e.item_type)&&v.text)rows.push({topic:de?(e.item_type==='note'?'Notizen':'Heute'):(e.item_type==='note'?'Notes':'Today'),today:str(v.text,700),requirement:'',to_clarify:''})
+      }
+      for(const f of legacyFields.filter(f=>f.object_id===id))rows.push({topic:str(f.source_field,80),today:str([f.meaning,f.used_today].filter(Boolean).join(' — '),700),requirement:'',to_clarify:''})
+      return rows.slice(0,25)
+     }
+     const pick=t=>({topic:str(t?.topic??t?.title??t?.name,80),today:str(t?.today??t?.current??t?.today_text,700),requirement:str(t?.requirement??t?.requirements,500),to_clarify:str(t?.to_clarify??t?.open_point??t?.clarify,500)})
      const areas=areaIds.map((a,i)=>{
       const r=areaResults[i]||{},order=byArea[a]
-      const objs=(r.objects||[]).filter(o=>o&&order.includes(o.id)).sort((x,y)=>order.indexOf(x.id)-order.indexOf(y.id))
-       .map(o=>({id:o.id,title:objectInfo[o.id].title,summary:str(o.summary,600),topics:(Array.isArray(o.topics)?o.topics:[]).slice(0,12).map(t=>({topic:str(t?.topic,80),today:str(t?.today,700),requirement:str(t?.requirement,500),to_clarify:str(t?.to_clarify,500)})).filter(t=>t.topic&&(t.today||t.requirement||t.to_clarify))}))
-      return {id:a,title:areaTitles[a]||a,summary:str(r.area_summary,400),objects:objs,failed:!!r.error}
+      const list=Array.isArray(r.objects)?r.objects.filter(Boolean):[]
+      const norm=x=>String(x||'').toLowerCase().trim()
+      const objs=order.map(id=>{
+       const ai=list.find(o=>o.id===id)||list.find(o=>norm(o.title||o.object)===norm(objectInfo[id].title))||{}
+       let topics=(Array.isArray(ai.topics)?ai.topics:[]).slice(0,12).map(t=>typeof t==='string'?{topic:'',today:str(t,700),requirement:'',to_clarify:''}:pick(t)).filter(t=>t.today||t.requirement||t.to_clarify)
+       if(!topics.length)topics=fallbackTopics(id)
+       return {id,title:objectInfo[id].title,summary:str(ai.summary,600),topics}
+      }).filter(o=>o.summary||o.topics.length)
+      if(!r.error&&!list.length)console.warn('[discovery-ai] workbook: area returned no objects',a,Object.keys(r||{}).join(','))
+      return {id:a,title:areaTitles[a]||a,summary:str(r.area_summary,400),objects:objs,failed:!!r.error&&!objs.length}
      })
      const procSummary=Object.fromEntries((Array.isArray(overall.processes)?overall.processes:[]).map(x=>[String(x?.id||''),str(x?.summary,500)]))
      const processes=wbProcesses.map(p=>({id:p.process_id,title:processLabels[p.process_id]||p.process_id,status:p.status,frequency:p.frequency||'',run_window:p.run_window||'',responsible:p.responsible||'',summary:procSummary[p.process_id]||p.today||''}))
