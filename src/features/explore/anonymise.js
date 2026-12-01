@@ -52,12 +52,14 @@ export async function collectScope(userId, { workshopId, exploreProjectId }) {
     rowsOf('explore_objects', 'project_id', P, ['project_id', 'object_id']),
     rowsOf('explore_cross', 'project_id', P, ['project_id', 'topic']),
     rowsOf('wani_changes', 'explore_project_id', P, ['id']),
+    rowsOf('explore_transcripts', 'project_id', P, ['id']),
+    rowsOf('explore_suggestions', 'project_id', P, ['id']),
   ])
   const rows = parts.flat()
   const workshops = rows.filter(r => r.table === 'discovery_workshops').map(r => r.row)
   const projects = rows.filter(r => r.table === 'explore_projects').map(r => r.row)
   const changes = rows.filter(r => r.table === 'wani_changes').length
-  return { rows, workshops, projects, changes, userId }
+  return { rows, workshops, projects, changes, userId, projectIds: P }
 }
 
 // Every rewritable string of the scope, once.
@@ -132,6 +134,16 @@ export async function applyAnonymise(scope, terms, { deleteFiles }) {
           } catch { failed['files in ' + bucket] = (failed['files in ' + bucket] || 0) + 1 }
         }
       }
+    }
+  }
+  if (deleteFiles) {
+    for (const pid of scope.projectIds || []) {
+      const folder = scope.userId + '/explore/' + pid
+      try {
+        const l = await supabase.storage.from('discovery-transcripts').list(folder, { limit: 1000 })
+        const paths = (l.data || []).filter(x => x.id && x.name).map(x => folder + '/' + x.name)
+        if (paths.length) { const r = await supabase.storage.from('discovery-transcripts').remove(paths); if (!r.error) files += paths.length }
+      } catch { failed['explore transcript files'] = (failed['explore transcript files'] || 0) + 1 }
     }
   }
   return { changed, failed, files }

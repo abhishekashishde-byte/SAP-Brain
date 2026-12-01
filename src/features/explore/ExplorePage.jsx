@@ -10,6 +10,7 @@ import {
 } from './exploreData.js'
 import './Explore.css'
 const AnonymiseDialog = lazy(() => import('./AnonymiseDialog.jsx'))
+const ExploreTranscripts = lazy(() => import('./ExploreTranscripts.jsx'))
 
 const url = (q = {}) => '/explore?' + new URLSearchParams({ module: 'pm', ...q }).toString()
 const fmt = d => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''
@@ -192,7 +193,7 @@ function Project({ id, session }) {
   const { project, items, points } = data
   const lang = project.language === 'de' ? 'de' : 'en'
   const set = key => fn => setData(d => ({ ...d, [key]: typeof fn === 'function' ? fn(d[key] || []) : fn }))
-  const ctx = { data, lang, t: TXT[lang], session, setItems: set('items'), setPoints: set('points'), setObjects: set('objects'), setCross: set('cross'), setChanges: set('changes'), go: setTab }
+  const ctx = { data, setData, lang, t: TXT[lang], session, setItems: set('items'), setPoints: set('points'), setObjects: set('objects'), setCross: set('cross'), setChanges: set('changes'), go: setTab }
 
   const done = items.filter(decided).length
   const openPts = points.filter(p => p.status !== 'resolved')
@@ -233,7 +234,7 @@ function ProjectHead({ project, onSaved }) {
 
 /* ---------------- Review ---------------- */
 
-function Review({ data, lang, t, session, setItems, setObjects, setPoints }) {
+function Review({ data, setData, lang, t, session, setItems, setObjects, setPoints }) {
   const { project, items, objects: objRows, points } = data
   const { areas, objects } = useMemo(() => objectsFor(lang), [lang])
   const phone = useIsPhone()
@@ -243,6 +244,7 @@ function Review({ data, lang, t, session, setItems, setObjects, setPoints }) {
   const [checking, setChecking] = useState({})
   const [error, setError] = useState('')
   const [picker, setPicker] = useState(false)
+  const [tp, setTp] = useState(false)
   const obj = objects.find(o => o.id === sel) || objects[0]
   const itemsRef = useRef(items); itemsRef.current = items
   const objRef = useRef(objRows); objRef.current = objRows
@@ -323,6 +325,11 @@ function Review({ data, lang, t, session, setItems, setObjects, setPoints }) {
 
   return (
     <div className="ex-review">
+      <div className="ex-tline">
+        <span>Workshop transcripts{(data.suggestions || []).some(s => s.status === 'pending') ? <> · <strong>{(data.suggestions || []).filter(s => s.status === 'pending').length} suggestions to review</strong></> : (data.transcripts || []).length ? ` · ${(data.transcripts || []).length}` : ''}</span>
+        <button className="ex-link" onClick={() => setTp(true)}>{(data.transcripts || []).length ? 'Open' : 'Add a transcript'}</button>
+      </div>
+      {tp && <Suspense fallback={null}><ExploreTranscripts data={data} lang={lang} session={session} setData={setData} onClose={() => setTp(false)} /></Suspense>}
       {pending.length > 0 && <div className="ex-banner">
         <p><strong>{pending.length} of {objects.length} PM objects</strong> not checked against SAP standard yet. The check also lists what SAP needs even where the legacy system has nothing.</p>
         <button className="ex-btn ex-primary" disabled={anyBusy} onClick={alignAll}>{anyBusy ? 'Checking…' : 'Check all'}</button>

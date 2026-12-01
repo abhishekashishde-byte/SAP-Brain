@@ -19,7 +19,7 @@ export async function callClaude(system,input){
  const text=(data.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim()
  return JSON.parse(text)
 }
-async function extract(file,ext){
+export async function extract(file,ext){
  if(AUDIO.has(ext)){
   if(!process.env.OPENAI_API_KEY)throw Error('Speech-to-text provider not configured. Upload a TXT, VTT or DOCX transcript instead.')
   const format=new FormData()

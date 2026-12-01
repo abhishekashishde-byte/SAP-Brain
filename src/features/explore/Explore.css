@@ -278,3 +278,31 @@
   .ex-progress .ex-bar{flex:none}
 }
 @media(prefers-reduced-motion:reduce){.ex-spin{animation:none}.ex-chev{transition:none}}
+
+/* workshop transcripts */
+.ex-tline{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px 14px;font-size:13.5px;color:var(--muted)}
+.ex-tline strong{color:var(--add);font-weight:650}
+.tp-box{width:min(820px,100%)}
+.tp-upload{display:grid;gap:12px}
+.tp-file{display:block;border:1px dashed #30353d;border-radius:12px;padding:16px;cursor:pointer;color:#a3a8b1;font-size:13.5px}
+.tp-file:hover{border-color:#8b919b}
+.tp-file input{position:absolute;opacity:0;width:1px;height:1px}
+.tp-file:focus-within{outline:2px solid #e7e9ec;outline-offset:2px}
+.tp-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 170px;gap:10px}
+.tp-row label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#a3a8b1}
+.tp-box select{background:#0f1114;border:1px solid #30353d;border-radius:9px;padding:8px 10px;width:100%;color:inherit;font:inherit}
+.tp-progress{display:flex;align-items:center;gap:8px;margin:0;color:#a3a8b1;font-size:13px}
+.tp-list{list-style:none;margin:0;padding:0;border-top:1px solid #22262c}
+.tp-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid #22262c}
+.tp-t{display:grid;min-width:0}.tp-t small{color:#6f757f;font-size:12px}
+.tp-sugg{display:grid;gap:14px}
+.tp-group h3{font-size:12.5px;font-weight:700;color:#a3a8b1;margin:0 0 6px}
+.tp-group ul{list-style:none;margin:0;padding:0;border-top:1px solid #22262c}
+.tp-s{display:grid;gap:6px;padding:12px 2px;border-bottom:1px solid #22262c}
+.tp-s.is-accepted,.tp-s.is-rejected{opacity:.6}
+.tp-s p{margin:0}
+.tp-kind{font-size:12px;font-weight:700;color:#6f757f}.tp-kind span{color:#a3a8b1;font-weight:600}.tp-kind em{font-style:normal;color:#f2b84b}
+.tp-what{font-size:14px;line-height:1.55}
+.tp-s blockquote{margin:0;padding-left:10px;border-left:2px solid #30353d;color:#a3a8b1;font-size:13px;line-height:1.5}
+.tp-s .an-row{justify-content:flex-end}
+@media(max-width:640px){.tp-row{grid-template-columns:1fr 1fr}.tp-row label:first-child{grid-column:1/-1}}

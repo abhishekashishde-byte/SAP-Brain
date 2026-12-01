@@ -48,15 +48,17 @@ export const createProject = v => supabase.from('explore_projects').insert(v).se
 export const updateProject = (id, v) => supabase.from('explore_projects').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
 export const deleteProject = id => supabase.from('explore_projects').delete().eq('id', id).then(need)
 export async function loadProject(id) {
-  const [p, items, objects, points, cross, changes] = await Promise.all([
+  const [p, items, objects, points, cross, changes, transcripts, suggestions] = await Promise.all([
     supabase.from('explore_projects').select('*').eq('id', id).single().then(need),
     supabase.from('explore_items').select('*').eq('project_id', id).order('sort').then(need),
     supabase.from('explore_objects').select('*').eq('project_id', id).then(need),
     supabase.from('explore_open_points').select('*').eq('project_id', id).order('created_at').then(need),
     supabase.from('explore_cross').select('*').eq('project_id', id).then(need),
     supabase.from('wani_changes').select('id,number,title,step,ricefw,explore_item_ids,updated_at').eq('explore_project_id', id).order('number').then(need).catch(() => []),
+    supabase.from('explore_transcripts').select('id,file_name,meeting_title,meeting_date,status,error,delete_after,created_at').eq('project_id', id).order('created_at', { ascending: false }).then(need).catch(() => []),
+    supabase.from('explore_suggestions').select('*').eq('project_id', id).order('created_at').then(need).catch(() => []),
   ])
-  return { project: p, items, objects, points, cross, changes }
+  return { project: p, items, objects, points, cross, changes, transcripts, suggestions }
 }
 export const addItem = v => supabase.from('explore_items').insert(v).select('*').single().then(need)
 export const updateItem = (id, v) => supabase.from('explore_items').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
@@ -180,3 +182,51 @@ export async function startChange(project, items, titleOf, ricefw) {
 }
 export const linkToChange = (change, itemIds) => supabase.from('wani_changes').update({ explore_item_ids: [...new Set([...(change.explore_item_ids || []), ...itemIds])] }).eq('id', change.id).select('id,number,title,step,ricefw,explore_item_ids,updated_at').single().then(need)
 export const unlinkFromChange = (change, itemId) => supabase.from('wani_changes').update({ explore_item_ids: (change.explore_item_ids || []).filter(x => x !== itemId) }).eq('id', change.id).select('id,number,title,step,ricefw,explore_item_ids,updated_at').single().then(need)
+
+// ---- Workshop transcripts (fit-to-standard workshops)
+const TYPES = { txt: 'text/plain', vtt: 'text/vtt', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' }
+export async function uploadExploreTranscript(project, userId, file, { title, date, days, consentText }) {
+  const ext = file.name.split('.').at(-1).toLowerCase()
+  if (!TYPES[ext]) throw Error('Use a TXT, VTT, DOCX, MP3, M4A or WAV file')
+  if (file.size > 20 * 1024 * 1024) throw Error('Maximum file size is 20 MB')
+  const path = userId + '/explore/' + project.id + '/' + crypto.randomUUID() + '.' + ext
+  const up = await supabase.storage.from('discovery-transcripts').upload(path, file, { upsert: false, contentType: TYPES[ext] })
+  if (up.error) throw up.error
+  try {
+    return await supabase.from('explore_transcripts').insert({
+      project_id: project.id, file_path: path, file_name: file.name.slice(0, 200), meeting_title: title?.trim() || null, meeting_date: date || null,
+      consent_given_at: new Date().toISOString(), consent_text: consentText, delete_after: days ? new Date(Date.now() + days * 86400000).toISOString().slice(0, 10) : null,
+    }).select('id,file_name,meeting_title,meeting_date,status,error,delete_after,created_at').single().then(need)
+  } catch (e) { await supabase.storage.from('discovery-transcripts').remove([path]); throw e }
+}
+export async function deleteExploreTranscript(t, userId, projectId) {
+  const row = await supabase.from('explore_transcripts').select('file_path').eq('id', t.id).maybeSingle()
+  if (row.data?.file_path) await supabase.storage.from('discovery-transcripts').remove([row.data.file_path])
+  await supabase.from('explore_transcripts').delete().eq('id', t.id).then(need)
+}
+export const updateSuggestion = (id, v) => supabase.from('explore_suggestions').update(v).eq('id', id).select('*').single().then(need)
+export const reloadTranscriptState = async id => ({
+  transcripts: await supabase.from('explore_transcripts').select('id,file_name,meeting_title,meeting_date,status,error,delete_after,created_at').eq('project_id', id).order('created_at', { ascending: false }).then(need),
+  suggestions: await supabase.from('explore_suggestions').select('*').eq('project_id', id).order('created_at').then(need),
+})
+// Runs the analysis and reports progress (Server-Sent Events).
+export async function analyseExploreTranscript(session, transcriptId, projectId, objects, onEvent, reanalyse = false) {
+  const r = await fetch('/api/explore-transcript', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ transcriptId, projectId, reanalyse, objects }) })
+  if (!r.ok || !r.body) { const d = await r.json().catch(() => ({})); throw Error(d.error || 'Transcript analysis failed') }
+  const reader = r.body.getReader(), dec = new TextDecoder()
+  let buf = '', last = null
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    let i
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2)
+      const line = chunk.split('\n').find(l => l.startsWith('data: '))
+      if (!line) continue
+      const e = JSON.parse(line.slice(6)); last = e; onEvent?.(e)
+      if (e.type === 'error') throw Error(e.error)
+    }
+  }
+  return last
+}

@@ -28,6 +28,17 @@ async function runDiscoveryRetention(env) {
    deleted++;
   }catch(e){console.error('Retention item failed',t.id,e?.message);skipped++}
  }
+ // Explore transcripts: the file is gone right after reading; drop the stored text when due.
+ try{
+  const {data:ex}=await db.from('explore_transcripts').select('id,project_id,owner_id,file_path').lte('delete_after',today).limit(200);
+  for(const t of ex||[]){
+   try{
+    if(t.file_path&&t.file_path.startsWith(t.owner_id+'/explore/'+t.project_id+'/'))await db.storage.from('discovery-transcripts').remove([t.file_path]);
+    const {error:e2}=await db.from('explore_transcripts').delete().eq('id',t.id);
+    if(e2){skipped++;continue}deleted++;
+   }catch{skipped++}
+  }
+ }catch(e){console.error('Explore retention failed',e?.message)}
  console.log('Discovery retention finished',{deleted,skipped});
  return {deleted,skipped};
 }
