@@ -55,6 +55,35 @@ Return ONLY JSON:
  "questions":["question for the workshop with the other team"]}
 Use only the supplied entries; max. 6 agreements and 6 questions.`
 
+const SCOPE = `${PERSONA}
+Fit-to-standard covers the WHOLE SAP PM standard, not only what the legacy system does today. For ONE SAP PM object you get what was already captured (may be empty).
+List what SAP S/4HANA standard needs or offers for this object in a typical PM implementation that is NOT yet covered by the captured entries — even if the customer does not use it in the legacy system today. Example: a customer without work centres in the legacy system still needs maintenance work centres in SAP (capacity, costing via activity type and cost centre, scheduling).
+Focus on what has to be set up or decided: organisational elements, master data, process steps, integration (CO: cost centres, activity types and prices, settlement; MM: materials, purchasing; FI-AA; HR/time confirmation), statuses, numbering, catalogs, scheduling and background jobs.
+Only real, relevant items for this object (max. 8), most important first. Do not repeat captured entries.
+For each item:
+- "label": short name (e.g. "Maintenance work centre", "Activity type and price for internal labour")
+- "why": 1-2 sentences why SAP needs it here even if it is not used today
+- "category": "adopt" | "adapt" (configuration / master data design / changed way of working) | "add" (only if standard truly needs an extension)
+- "standard": the SAP element with transaction or Fiori app (e.g. "Work centre (IR01) – category 0005")
+- "comment": 1 sentence: what the customer has to decide or provide
+- "confidence": "high" | "medium" | "low"
+- "cross_areas": codes from: ${CROSS_AREAS.join(', ')} (empty when none)
+- "open_question": the question for the Explore workshop, or ""
+Return ONLY JSON: {"items":[{"label":"…","why":"…","category":"adopt|adapt|add","standard":"…","comment":"…","confidence":"high","cross_areas":[],"open_question":""}]}`
+
+const APPS = `${PERSONA}
+For ONE SAP PM object and what was decided for it in Explore, list which SAP S/4HANA Fiori apps and/or transactions the customer's users should use in the target process.
+Prefer Fiori apps from the SAP Fiori apps reference library (with the exact app ID, e.g. F1704) and name the classic transaction where it is still the usual or only way. Verify app IDs and names with web_search; never invent an app ID — write "verify" when you cannot confirm it.
+For each: "name" (exact app or transaction name), "app_id" (Fiori app ID or "" for a transaction), "tcode" (transaction code if relevant, else ""), "kind" ("Fiori app" | "transaction" | "report / job"), "purpose" (what it is used for here, one sentence), "role" (who uses it: planner, technician, supervisor, master-data, controller …), "note" (release / edition dependency or caution, else "").
+Max. 8, most important first. Return ONLY JSON: {"apps":[{"name":"…","app_id":"","tcode":"","kind":"Fiori app","purpose":"…","role":"…","note":""}]}`
+
+const pickItem = x => ({
+  category: ['adopt', 'adapt', 'add'].includes(x.category) ? x.category : 'adapt', standard: str(x.standard, 300), comment: str(x.comment, 700),
+  confidence: ['high', 'medium', 'low'].includes(x.confidence) ? x.confidence : 'medium', impossible: false, impossible_reason: '',
+  cross_areas: (Array.isArray(x.cross_areas) ? x.cross_areas : []).filter(c => CROSS_AREAS.includes(c)).slice(0, 4), open_question: str(x.open_question, 500),
+  why: str(x.why, 600), ricefw: x.category === 'add' ? 'other' : '',
+})
+
 const bool = v => v === true || v === 'true'
 
 export default async function handler(req, res) {
@@ -105,6 +134,29 @@ export default async function handler(req, res) {
       const out = await parseJson(await callModel(STANDARD + '\n' + lang(de) + '\nThis is a fit-to-standard check in the Explore phase: if standard (incl. configuration) covers it, say so plainly and keep "design" minimal.', ctxBlock({ summary }), { search: true, maxTokens: 6000 }))
       if (!out?.coverage || !['full', 'partial', 'none'].includes(out.coverage.level)) return res.status(502).json({ error: 'The standard check came back incomplete. Try again.' })
       return res.status(200).json({ coverage: out.coverage, design: out.design || null })
+    }
+    if (b.action === 'scope') {
+      const o = b.object || {}
+      if (!o.id) return res.status(400).json({ error: 'Object missing' })
+      const input = {
+        object: { id: str(o.id, 60), title: str(o.title, 160), description: str(o.plain, 400), area: str(o.area, 120), typical_transactions: (o.tcodes || []).slice(0, 12).map(x => str(x, 20)), checklist_topics: (o.topics || []).slice(0, 40).map(x => str(x, 160)) },
+        legacy_system: str(b.legacySystem, 80),
+        captured_entries: (Array.isArray(b.items) ? b.items : []).slice(0, 60).map(x => ({ entry: str(x.label, 200), today: str(x.today, 300) })),
+      }
+      const out = await parseJson(await callModel(SCOPE + '\n' + lang(de), JSON.stringify(input), { search: true, maxTokens: 5000 }))
+      const items = (Array.isArray(out.items) ? out.items : []).filter(x => x && str(x.label, 200).trim()).slice(0, 8).map(x => ({ label: str(x.label, 200), ai: pickItem(x) }))
+      return res.status(200).json({ items })
+    }
+    if (b.action === 'apps') {
+      const o = b.object || {}
+      if (!o.id) return res.status(400).json({ error: 'Object missing' })
+      const input = { object: { title: str(o.title, 160), description: str(o.plain, 400) }, decided: (Array.isArray(b.items) ? b.items : []).slice(0, 60).map(x => ({ entry: str(x.label, 200), decision: str(x.decision, 20), standard: str(x.standard, 300) })) }
+      const out = await parseJson(await callModel(APPS + '\n' + lang(de), JSON.stringify(input), { search: true, maxTokens: 4000 }))
+      const apps = (Array.isArray(out.apps) ? out.apps : []).filter(x => x && x.name).slice(0, 8).map(x => ({
+        name: str(x.name, 160), app_id: str(x.app_id, 20), tcode: str(x.tcode, 20), kind: ['Fiori app', 'transaction', 'report / job'].includes(x.kind) ? x.kind : 'Fiori app',
+        purpose: str(x.purpose, 400), role: str(x.role, 80), note: str(x.note, 300),
+      }))
+      return res.status(200).json({ apps })
     }
     if (b.action === 'cross') {
       const t = b.topic || {}

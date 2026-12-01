@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { WaniLogo, WaniWordmark } from '../../pages/Login.jsx'
 import SectionNav from '../../components/SectionNav.jsx'
 import {
-  TXT, CATEGORIES, CROSS_TOPICS, PROCESS_OBJECT, objectsFor,
+  TXT, CATEGORIES, CROSS_TOPICS, PROCESS_OBJECT, PM_PROCESSES, objectsFor,
   listProjects, createProject, updateProject, deleteProject, loadProject,
   addItem, updateItem, deleteItem, saveObject, addPoint, updatePoint, deletePoint, saveCross,
   prepareWorkshops, importFromPrepare,
@@ -202,13 +202,14 @@ function Project({ id, session }) {
         <button className={'ex-stat ex-stat-btn' + (blocking ? ' is-bad' : '')} onClick={() => setTab('points')}><span className="ex-stat-n">{blocking}</span><span>blocking open points</span><small className="ex-stat-sub">{openPts.length} open in total</small></button>
       </div>
       <div className="ex-tabs" role="tablist">
-        {[['align', 'Alignment'], ['points', 'Open points' + (openPts.length ? ` (${openPts.length})` : '')], ['cross', 'Cross-area topics'], ['build', 'WRICEF' + (toBuild.length ? ` (${toBuild.length})` : '')], ['summary', 'Summary']].map(([k, l]) =>
+        {[['align', 'Alignment'], ['points', 'Open points' + (openPts.length ? ` (${openPts.length})` : '')], ['cross', 'Cross-area topics'], ['build', 'WRICEF' + (toBuild.length ? ` (${toBuild.length})` : '')], ['apps', 'Apps & T-codes'], ['summary', 'Summary']].map(([k, l]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}{k === 'points' && blocking > 0 && <span className="ex-dot" aria-label={blocking + ' blocking'} />}{k === 'build' && unbuilt > 0 && <span className="ex-dot ex-dot-amber" aria-label={unbuilt + ' not started'} />}</button>)}
       </div>
       {tab === 'align' && <Alignment data={data} lang={lang} session={session} setItems={setItems} setObjects={setObjects} setPoints={setPoints} />}
       {tab === 'points' && <OpenPoints data={data} lang={lang} setPoints={setPoints} />}
       {tab === 'cross' && <Cross data={data} lang={lang} session={session} setCross={setCross} setPoints={setPoints} />}
       {tab === 'build' && <Build data={data} lang={lang} setChanges={setChanges} />}
+      {tab === 'apps' && <Apps data={data} lang={lang} session={session} setObjects={setObjects} />}
       {tab === 'summary' && <Summary data={data} lang={lang} />}
     </>
   )
@@ -235,10 +236,10 @@ function Alignment({ data, lang, session, setItems, setObjects, setPoints }) {
   const t = TXT[lang]
   const { project, items, objects: objRows, points } = data
   const { areas, objects } = useMemo(() => objectsFor(lang), [lang])
-  const blank = !project.source_workshop_ids?.length
   // Objects shown: those with entries (or all, for a blank project).
-  const withItems = new Set(items.map(i => i.object_id))
-  const shown = objects.filter(o => withItems.has(o.id) || (blank && o.id !== PROCESS_OBJECT))
+  // Every PM object is in scope of fit-to-standard, also those the Prepare phase never touched.
+  const shown = objects
+  const discussed = new Set(items.filter(i => i.origin === 'prepare').map(i => i.object_id))
   const [sel, setSel] = useState(() => shown[0]?.id)
   const [filter, setFilter] = useState('attention')
   const [busy, setBusy] = useState({})
@@ -260,34 +261,53 @@ function Alignment({ data, lang, session, setItems, setObjects, setPoints }) {
     } catch (e) { setError(it.label + ': ' + e.message) }
     finally { setChecking(c => ({ ...c, [it.id]: false })) }
   }
-  async function align(o) {
-    const list = items.filter(i => i.object_id === o.id)
-    if (!list.length) return
+  // One pass per object: (1) what SAP standard needs here even if the legacy system has
+  // nothing for it, (2) align every captured entry, (3) full standard check for the
+  // critical ones. "again" re-runs everything for the object.
+  const itemsRef = useRef(items); itemsRef.current = items
+  const objRef = useRef(objRows); objRef.current = objRows
+  async function align(o, again = false) {
     setBusy(b => ({ ...b, [o.id]: true })); setError('')
     try {
-      let objectAi = null
-      for (let i = 0; i < list.length; i += 30) {
-        const chunk = list.slice(i, i + 30)
+      const prev = objRef.current.find(r => r.object_id === o.id)
+      let objectAi = { ...(prev?.ai || {}) }
+      let list = itemsRef.current.filter(i => i.object_id === o.id)
+      const saveObj = async () => { const row = await saveObject({ project_id: project.id, object_id: o.id, ai: objectAi, ai_at: new Date().toISOString(), apps: prev?.apps || {} }); setObjects(r => [...r.filter(x => x.object_id !== o.id), row]) }
+      if (!objectAi.scope_at || again) {
+        const topics = o.id === PROCESS_OBJECT ? PM_PROCESSES.processes.map(p => p.title) : [...(o.fields || []).map(f => f.label), ...(o.questions || []).map(q => q.text)]
+        const out = await api(session, { action: 'scope', language: lang, legacySystem: project.legacy_system, object: { id: o.id, title: o.title, plain: o.plain, area: areas.find(a => a.id === o.area)?.title, tcodes: o.tcodes, topics }, items: list.filter(i => i.origin !== 'standard').map(i => ({ label: i.label, today: i.today })) })
+        const known = new Set(list.map(i => i.label.trim().toLowerCase()))
+        const now = new Date().toISOString()
+        const fresh = out.items.filter(x => !known.has(x.label.trim().toLowerCase()))
+        const added = await Promise.all(fresh.map((x, k) => addItem({ project_id: project.id, object_id: o.id, origin: 'standard', kind: 'standard', label: x.label, ai: x.ai, ai_at: now, sort: 50000 + k })))
+        if (added.length) { setItems(all => [...all, ...added]); list = [...list, ...added] }
+        objectAi.scope_at = now
+        await saveObj()
+      }
+      const toAlign = list.filter(i => i.origin !== 'standard' && (again || !i.ai_at))
+      const done = [...list.filter(i => i.origin === 'standard')]
+      for (let i = 0; i < toAlign.length; i += 30) {
+        const chunk = toAlign.slice(i, i + 30)
         const out = await api(session, { action: 'align', language: lang, legacySystem: project.legacy_system, object: { id: o.id, title: o.title, plain: o.plain, area: areas.find(a => a.id === o.area)?.title, tcodes: o.tcodes }, items: chunk.map(x => ({ id: x.id, kind: x.kind, label: x.label, today: x.today, requirement: x.requirement })) })
-        objectAi ||= out.object
+        if (out.object?.standard) objectAi = { ...objectAi, ...out.object }
         const now = new Date().toISOString()
         const saved = await Promise.all(out.items.filter(r => !r.missing).map(r => { const { id, ...ai } = r; return updateItem(id, { ai, ai_at: now }) }))
         const m = Object.fromEntries(saved.map(s => [s.id, s]))
         setItems(all => all.map(x => m[x.id] || x))
-        // Entries Wani would build on top of standard, or cannot map, or is unsure about,
-        // go through the full standard check before anyone decides them.
-        const critical = saved.filter(x => !x.ai?.check && (x.ai?.category === 'add' || x.ai?.impossible || x.ai?.confidence === 'low'))
-        for (let k = 0; k < critical.length; k += 2) await Promise.all(critical.slice(k, k + 2).map(check))
+        done.push(...saved)
       }
-      if (objectAi) { const row = await saveObject({ project_id: project.id, object_id: o.id, ai: objectAi, ai_at: new Date().toISOString() }); setObjects(r => [...r.filter(x => x.object_id !== o.id), row]) }
+      if (toAlign.length) await saveObj()
+      // Entries Wani would build on top of standard, cannot map, or is unsure about go
+      // through the full standard check before anyone decides them.
+      const critical = done.filter(x => !x.ai?.check && (x.ai?.category === 'add' || x.ai?.impossible || x.ai?.confidence === 'low'))
+      for (let k = 0; k < critical.length; k += 2) await Promise.all(critical.slice(k, k + 2).map(check))
     } catch (e) { setError(o.title + ': ' + e.message) }
     finally { setBusy(b => ({ ...b, [o.id]: false })) }
   }
+  const pending = shown.filter(o => !objRows.find(r => r.object_id === o.id)?.ai?.scope_at || items.some(i => i.object_id === o.id && !i.ai_at))
   async function alignAll() {
-    const todo = shown.filter(o => items.some(i => i.object_id === o.id && !i.ai_at))
-    for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(align))
+    for (let i = 0; i < pending.length; i += 3) await Promise.all(pending.slice(i, i + 3).map(o => align(o)))
   }
-  const unaligned = items.filter(i => !i.ai_at).length
   const anyBusy = Object.values(busy).some(Boolean)
 
   const seen = mine.some(i => i.ai_at)
@@ -299,7 +319,7 @@ function Alignment({ data, lang, session, setItems, setObjects, setPoints }) {
   return (
     <div className="ex-align">
       <aside className="ex-rail" aria-label="SAP PM objects">
-        {unaligned > 0 && <button className="ex-btn ex-primary ex-wide" disabled={anyBusy} onClick={alignAll}>{anyBusy ? 'Wani is aligning…' : `Align ${unaligned} entries with SAP standard`}</button>}
+        {pending.length > 0 && <button className="ex-btn ex-primary ex-wide" disabled={anyBusy} onClick={alignAll}>{anyBusy ? 'Wani is checking…' : `Check ${pending.length} PM objects against SAP standard`}</button>}
         <label className="ex-rail-select">Object
           <select value={obj?.id} onChange={e => setSel(e.target.value)}>{shown.map(o => <option key={o.id} value={o.id}>{o.title}</option>)}</select>
         </label>
@@ -312,7 +332,7 @@ function Alignment({ data, lang, session, setItems, setObjects, setPoints }) {
                 const its = items.filter(i => i.object_id === o.id), d = its.filter(decided).length
                 const bad = its.some(i => i.ai?.impossible), blk = openFor(o.id).some(p => p.blocking)
                 return <button key={o.id} className={'ex-rail-o' + (o.id === obj?.id ? ' is-on' : '')} onClick={() => setSel(o.id)} aria-current={o.id === obj?.id}>
-                  <span className="ex-rail-t">{o.title}</span>
+                  <span className={'ex-rail-t' + (discussed.has(o.id) ? '' : ' is-new')}>{o.title}</span>
                   <span className="ex-rail-m">{busy[o.id] ? <span className="ex-spin" aria-label="aligning" /> : its.length ? `${d}/${its.length}` : '–'}{bad && <i className="ex-flag-bad" title="Impossible to map" />}{blk && <i className="ex-flag-blk" title="Blocking open point" />}</span>
                 </button>
               })}
@@ -328,7 +348,7 @@ function Alignment({ data, lang, session, setItems, setObjects, setPoints }) {
             {objAi.standard ? <p className="ex-std"><span>SAP standard</span>{objAi.standard}</p> : <p className="ex-muted">{obj.plain}</p>}
             {objAi.summary && <p className="ex-object-sum">{objAi.summary}</p>}
           </div>
-          {mine.length > 0 && <button className="ex-btn" disabled={busy[obj.id]} onClick={() => align(obj)}>{busy[obj.id] ? 'Aligning…' : mine.some(i => i.ai_at) ? 'Align again' : 'Align with SAP standard'}</button>}
+          <button className="ex-btn" disabled={busy[obj.id]} onClick={() => align(obj, !!objAi.scope_at)}>{busy[obj.id] ? 'Checking…' : objAi.scope_at ? 'Check again' : 'Check against SAP standard'}</button>
         </div>
         {error && <p className="ex-error" role="alert">{error}</p>}
         {openFor(obj.id).some(p => p.blocking) && <div className="ex-blocking-note">
@@ -339,7 +359,8 @@ function Alignment({ data, lang, session, setItems, setObjects, setPoints }) {
           {[['attention', 'Needs attention', mine.filter(i => attention(i) && !decided(i)).length], ['open', 'Not decided', mine.filter(i => !decided(i)).length], ['all', 'All', mine.length]].map(([k, l, n]) =>
             <button key={k} role="radio" aria-checked={filter === k} className={filter === k ? 'is-on' : ''} onClick={() => setFilter(k)}>{l} <span>{n}</span></button>)}
         </div>}
-        {mine.length > 0 && !mine.some(i => i.ai_at) && <p className="ex-hint">Wani has not looked at this object yet. Align it to get a suggestion and comment for each entry.</p>}
+        {!objAi.scope_at && !busy[obj.id] && <p className="ex-hint">{discussed.has(obj.id) ? 'Wani has not looked at this object yet.' : 'Not discussed in Prepare — but SAP still needs it set up.'} The check lists what SAP standard needs here (even what the legacy system does not have), and gives a suggestion and comment for each entry.</p>}
+        {busy[obj.id] && <p className="ex-check-run"><span className="ex-spin" /> Checking {obj.title} against SAP standard…</p>}
         {visible.length === 0 && mine.length > 0 && <p className="ex-muted ex-pad">{f === 'attention' ? 'Nothing here needs special attention. Switch to "Not decided" to go through the rest.' : 'Every entry is decided.'}</p>}
         <div className="ex-items">
           {visible.map(it => <Item key={it.id} it={it} t={t} onCheck={() => check(it)} checking={!!checking[it.id]} project={project} setItems={setItems} setPoints={setPoints} points={points} change={(data.changes || []).find(c => (c.explore_item_ids || []).includes(it.id))} />)}
@@ -374,8 +395,9 @@ function Item({ it, t, project, setItems, setPoints, points, change, onCheck, ch
   return (
     <article className={'ex-item ' + state}>
       <div className="ex-item-main">
-        <h3>{it.label}{it.origin === 'manual' && <span className="ex-tag">added in Explore</span>}</h3>
+        <h3>{it.label}{it.origin === 'manual' && <span className="ex-tag">added in Explore</span>}{it.origin === 'standard' && <span className="ex-tag ex-tag-std">needed in SAP</span>}</h3>
         {it.today && <p className="ex-today">{it.today}</p>}
+        {it.origin === 'standard' && a.why && <p className="ex-today">{a.why}</p>}
         {it.requirement && <p className="ex-req"><span>Requirement</span>{it.requirement}</p>}
       </div>
       {it.ai_at && <div className="ex-wani">
@@ -646,6 +668,66 @@ function Build({ data, lang, setChanges }) {
           <span className="ex-list-meta">{RICEFW_LABEL[c.ricefw] || 'Change'} · {(c.explore_item_ids || []).length} {(c.explore_item_ids || []).length === 1 ? 'entry' : 'entries'}</span>
           <span className="ex-list-date">{STEP[c.step] || c.step}</span></a></li>)}</ul>
       </>}
+    </div>
+  )
+}
+
+/* ---------------- Apps & T-codes ---------------- */
+
+function Apps({ data, lang, session, setObjects }) {
+  const { project, items, objects: objRows } = data
+  const { areas, objects } = useMemo(() => objectsFor(lang), [lang])
+  const [busy, setBusy] = useState({})
+  const [error, setError] = useState('')
+  const rowsRef = useRef(objRows); rowsRef.current = objRows
+  const withData = objects.filter(o => items.some(i => i.object_id === o.id))
+  const appsOf = id => objRows.find(r => r.object_id === id)?.apps || {}
+  const save = async (o, apps) => {
+    const prev = rowsRef.current.find(r => r.object_id === o.id)
+    const row = await saveObject({ project_id: project.id, object_id: o.id, ai: prev?.ai || {}, ai_at: prev?.ai_at || null, apps })
+    setObjects(r => [...r.filter(x => x.object_id !== o.id), row])
+  }
+  const run = async o => {
+    setBusy(b => ({ ...b, [o.id]: true })); setError('')
+    try {
+      const its = items.filter(i => i.object_id === o.id && i.decision !== 'abstain')
+      const out = await api(session, { action: 'apps', language: lang, object: { id: o.id, title: o.title, plain: o.plain }, items: its.map(i => ({ label: i.label, decision: i.decision || i.ai?.category, standard: i.ai?.standard })) })
+      await save(o, { list: out.apps, use: {}, at: new Date().toISOString() })
+    } catch (e) { setError(o.title + ': ' + e.message) } finally { setBusy(b => ({ ...b, [o.id]: false })) }
+  }
+  const todo = withData.filter(o => !appsOf(o.id).at)
+  const runAll = async () => { for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(run)) }
+  const toggle = (o, i, v) => { const a = appsOf(o.id); save(o, { ...a, use: { ...(a.use || {}), [i]: v } }) }
+  const anyBusy = Object.values(busy).some(Boolean)
+  const chosen = withData.flatMap(o => (appsOf(o.id).list || []).filter((_, i) => appsOf(o.id).use?.[i] === true).map(a => ({ ...a, object: o.title })))
+  return (
+    <div className="ex-apps">
+      <p className="ex-hint">The last check: which Fiori apps and transactions the users will work with in the target process, per object. Wani verifies app IDs against the SAP Fiori apps library. Tick what the project will use — that list becomes the basis for roles and training.</p>
+      {todo.length > 0 && <button className="ex-btn ex-primary" disabled={anyBusy} onClick={runAll}>{anyBusy ? 'Wani is checking…' : `Check apps for ${todo.length} objects`}</button>}
+      {error && <p className="ex-error" role="alert">{error}</p>}
+      {areas.map(a => {
+        const os = withData.filter(o => o.area === a.id)
+        if (!os.length) return null
+        return <section key={a.id} className="ex-apps-area"><h2 className="ex-sub">{a.title}</h2>
+          {os.map(o => { const ap = appsOf(o.id); return <div key={o.id} className="ex-apps-obj">
+            <div className="ex-apps-head"><h3>{o.title}</h3><button className="ex-btn" disabled={busy[o.id]} onClick={() => run(o)}>{busy[o.id] ? 'Checking…' : ap.at ? 'Check again' : 'Check apps'}</button></div>
+            {ap.list?.length > 0 ? <ul className="ex-apps-list">{ap.list.map((x, i) => <li key={i} className={ap.use?.[i] === true ? 'is-used' : ap.use?.[i] === false ? 'is-dropped' : ''}>
+              <div className="ex-apps-main">
+                <strong>{x.name}</strong>
+                <span className="ex-apps-ids">{x.app_id && <code>{x.app_id}</code>}{x.tcode && <code>{x.tcode}</code>}<span>{x.kind}</span>{x.role && <span>· {x.role}</span>}</span>
+                <p>{x.purpose}</p>{x.note && <p className="ex-muted">{x.note}</p>}
+              </div>
+              <div className="ex-seg ex-seg-sm" role="radiogroup" aria-label={'Use ' + x.name}>
+                <button role="radio" aria-checked={ap.use?.[i] === true} className={ap.use?.[i] === true ? 'is-on c-adopt' : ''} onClick={() => toggle(o, i, ap.use?.[i] === true ? undefined : true)}>Use</button>
+                <button role="radio" aria-checked={ap.use?.[i] === false} className={ap.use?.[i] === false ? 'is-on c-abstain' : ''} onClick={() => toggle(o, i, ap.use?.[i] === false ? undefined : false)}>Not needed</button>
+              </div>
+            </li>)}</ul> : !busy[o.id] && <p className="ex-muted">Not checked yet.</p>}
+          </div> })}
+        </section>
+      })}
+      {chosen.length > 0 && <><h2 className="ex-sub">Chosen for the project ({chosen.length})</h2>
+        <div className="ex-table-wrap"><table className="ex-table"><thead><tr><th>App / transaction</th><th>ID</th><th>Object</th><th>Who</th></tr></thead>
+          <tbody>{chosen.map((x, i) => <tr key={i}><td>{x.name}</td><td>{[x.app_id, x.tcode].filter(Boolean).join(' / ')}</td><td>{x.object}</td><td>{x.role}</td></tr>)}</tbody></table></div></>}
     </div>
   )
 }

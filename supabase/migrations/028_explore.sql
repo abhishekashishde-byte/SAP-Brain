@@ -105,3 +105,9 @@ alter table public.wani_changes add column if not exists explore_project_id uuid
 alter table public.wani_changes add column if not exists explore_item_ids uuid[] not null default '{}';
 alter table public.wani_changes add column if not exists ricefw text;
 create index if not exists wani_changes_explore_idx on public.wani_changes(explore_project_id) where explore_project_id is not null;
+
+-- Entries SAP standard needs even when the legacy system has nothing for them
+-- (e.g. work centres, activity types / cost centres), and the Fiori app / T-code check per object.
+alter table public.explore_items drop constraint if exists explore_items_origin_check;
+alter table public.explore_items add constraint explore_items_origin_check check (origin in ('prepare', 'manual', 'standard'));
+alter table public.explore_objects add column if not exists apps jsonb not null default '{}'::jsonb;
