@@ -59,7 +59,7 @@ export default async function handler(req,res) {
  try{
   const {db,user}=await authenticated(req)
   const {action,workshopId,payload={}}=req.body||{}
-  if(!['minutes','status_report','blueprint','report_corrections','followups','ask','suggest_extra_fields','classify_gap','group_gaps','followup_email','template_anonymise','translate_de'].includes(action))return respond(res,400,{error:'Invalid action'})
+  if(!['minutes','status_report','blueprint','workbook','report_corrections','followups','ask','suggest_extra_fields','classify_gap','group_gaps','followup_email','template_anonymise','translate_de'].includes(action))return respond(res,400,{error:'Invalid action'})
   if(!workshopId)return respond(res,400,{error:'Workshop ID required'})
   const {data:w,error}=await db.from('discovery_workshops').select('*').eq('id',workshopId).eq('owner_id',user.id).single()
  const MOD=moduleOf(w).label
@@ -155,7 +155,7 @@ export default async function handler(req,res) {
    const valid=new Set(gaps.map(g=>g.id))
    return respond(res,200,{groups:output.groups.filter(g=>g.gap_ids.every(x=>valid.has(x))),model:MODEL})
   }
-  if(action==='minutes'||action==='status_report'||action==='report_corrections'||action==='blueprint'){
+  if(action==='minutes'||action==='status_report'||action==='report_corrections'||action==='blueprint'||action==='workbook'){
    const [stakeholdersResult,driversResult,sizingResult,requestsResult,parkingResult,gapsResult,interfacesResult,formsResult,raidResult]=await Promise.all([
     db.from('discovery_stakeholders').select('name,organisation,function_role,project_role,responsible_for,present,note,is_internal').eq('workshop_id',w.id),
     db.from('discovery_drivers').select('kind,text,priority,affected,kpi,baseline,note').eq('workshop_id',w.id),
@@ -214,7 +214,8 @@ export default async function handler(req,res) {
     const changes=out.changes.filter(c=>c&&String(c.correction||'').trim()).slice(0,60).map(c=>({section:String(c.section||'').slice(0,120),kind:['changed','added','removed'].includes(c.kind)?c.kind:'changed',before:String(c.before||'').slice(0,600),after:String(c.after||'').slice(0,600),correction:String(c.correction).slice(0,600)}))
     return respond(res,200,{changes,styleOnly:Number(out.style_only_edits)||0,comparedWith:original?'original':'captured',de})
    }
-   if(action==='blueprint'){
+   if(action==='blueprint'||action==='workbook'){
+    const wb=action==='workbook'
     // Business Blueprint (.docx) — preliminary document from the Prepare/discovery phase.
     // Wani goes through the stored data object by object (one call per SAP area, in parallel)
     // and writes up what was captured; the solution is NOT part of this document.
@@ -247,7 +248,7 @@ export default async function handler(req,res) {
      sourceSystems:context.sourceSystems,interfaces:rel(context.interfaces,set),formsReports:rel(context.formsReports,set),
      requests:rel(context.requests,set),parking:context.parking.filter(x=>set.has(x.context_id)),catalogLookup:labels}}
     const rules='Write in '+(de?'native, professional German (Sie-Form, business register), using the official German SAP terminology (e.g. Equipment, Technischer Platz, Instandhaltungsauftrag, Arbeitsplatz, Meldung)':'clear, professional English')+'. '+
-     'You write part of a PRELIMINARY BUSINESS BLUEPRINT for an '+MOD+' project, from the Prepare/discovery phase, for '+(audience==='client'?'the customer':'the internal project team')+'. '+
+     (wb?'You structure the results of the discovery workshop(s) of an '+MOD+' project into a clear, readable Excel workbook for '+(audience==='client'?'the customer':'the internal project team')+'. Cells must be short and scannable. ':'You write part of a PRELIMINARY BUSINESS BLUEPRINT for an '+MOD+' project, from the Prepare/discovery phase, for '+(audience==='client'?'the customer':'the internal project team')+'. ')+
      'It reiterates what was discussed in the discovery workshop(s) as short, readable text — not an essay: say the essential, use bullet points for lists of facts. '+
      'Write as the consultant\'s own document: NEVER mention transcripts, recordings, meetings, follow-ups, report corrections, uploads, Wani, the tool, AI or how the information was collected — refer only to "the discovery workshop(s)". Do not refer to answers, notes, entries or records either (not "the answer recorded is", "the note is incomplete") — state the fact, or for open points the plain question to clarify. '+
      'Use ONLY the captured data supplied. Never invent facts, names, numbers, dates, systems or decisions. Item IDs in entries resolve with catalogLookup (field labels, question texts). '+
@@ -255,6 +256,38 @@ export default async function handler(req,res) {
      'NEVER use the tool\'s status words or describe marks: do not write "marked as", "needed", "not needed", "valid", "not valid", "in scope", "status" or similar — just state the facts in plain business language (e.g. "Purchase requisitions are created in the legacy system for spare parts."). Do not list what is NOT used. Do not mention gaps, development needs or RICEFW. '+
      'Do NOT describe any SAP solution, design or configuration, and do not say how SAP would cover a need — this is a preliminary document; the solution comes in later phases. '+
      'Return STRICT JSON ONLY, no markdown fences.'
+    if(wb){
+     const wbObjSystem=rules+' For EACH object listed in "objects" (in the given order) bring everything captured for that object (entries with field notes, answers, legacy_today, notes, source systems and legacy fields, interfaces, forms/reports, to-dos, requests) into a clear structure of business TOPICS. '+
+      'Return {"area_summary":"1 sentence about this area as a whole","objects":[{"id":"object id","summary":"1 sentence: what matters most about this object for this customer",'+
+      '"topics":[{"topic":"short business topic, 1-4 words (e.g. Numbering, Structure / hierarchy, Cost assignment, Documents, Who maintains it)","today":"how it works today: 1-2 short sentences, facts only","requirement":"requirement or expectation the customer stated for this topic, else empty","to_clarify":"the plain open question for this topic, else empty"}]}]}. '+
+      'Group related fields, answers and notes into 2-8 topics per object, ordered from most to least important; every fact appears exactly once. Objects with very little data get one or two topics — do not pad, do not invent. Field labels are not topics by themselves: combine them into meaningful business topics.'
+     const wbProcesses=processEntries.filter(p=>p.status==='valid'||p.status==='clarify')
+     const wbOverallSystem=rules+' Return {"executive_summary":"4-6 sentences: scope covered, the most important findings, what is still open",'+
+      '"key_findings":["3-7 key findings, one short sentence each"],'+
+      '"processes":[{"id":"process_id from processEntries","summary":"1-2 sentences: how it runs today (frequency, responsible) or, for status clarify, what is still open"}] (one per entry in processEntries),'+
+      '"next_steps":["2-6 next steps, a few words why"]}'
+     const wbOverallInput={workshop:context.workshop,stakeholders:context.stakeholders,sourceSystems:context.sourceSystems,
+      processEntries:wbProcesses,processLookup:processLabels,workshopDates:sessions.map(x=>x.date).filter(Boolean),
+      areaNotes:bpEntries.filter(e=>areaTitles[e.object_id]||e.object_id==='workshop'),
+      counts:{objects:touched.size,interfaces:context.interfaces.length,formsReports:context.formsReports.length,openTodos:(todos||[]).filter(x=>!x.done).length},
+      areas:Object.keys(byArea).map(a=>areaTitles[a]||a)}
+     const areaIds=Object.keys(byArea)
+     const [overall,...areaResults]=await Promise.all([
+      runStructured(wbOverallSystem,wbOverallInput,v=>v&&typeof v.executive_summary==='string',8000),
+      ...areaIds.map(a=>runStructured(wbObjSystem,areaInput(a,byArea[a]),v=>v&&Array.isArray(v.objects),12000).catch(e=>({error:e.message,objects:[]}))),
+     ])
+     const areas=areaIds.map((a,i)=>{
+      const r=areaResults[i]||{},order=byArea[a]
+      const objs=(r.objects||[]).filter(o=>o&&order.includes(o.id)).sort((x,y)=>order.indexOf(x.id)-order.indexOf(y.id))
+       .map(o=>({id:o.id,title:objectInfo[o.id].title,summary:str(o.summary,600),topics:(Array.isArray(o.topics)?o.topics:[]).slice(0,12).map(t=>({topic:str(t?.topic,80),today:str(t?.today,700),requirement:str(t?.requirement,500),to_clarify:str(t?.to_clarify,500)})).filter(t=>t.topic&&(t.today||t.requirement||t.to_clarify))}))
+      return {id:a,title:areaTitles[a]||a,summary:str(r.area_summary,400),objects:objs,failed:!!r.error}
+     })
+     const procSummary=Object.fromEntries((Array.isArray(overall.processes)?overall.processes:[]).map(x=>[String(x?.id||''),str(x?.summary,500)]))
+     const processes=wbProcesses.map(p=>({id:p.process_id,title:processLabels[p.process_id]||p.process_id,status:p.status,frequency:p.frequency||'',run_window:p.run_window||'',responsible:p.responsible||'',summary:procSummary[p.process_id]||p.today||''}))
+     const tables={stakeholders:context.stakeholders,requests:context.requests,parking:context.parking,interfaces:context.interfaces,formsReports:context.formsReports,
+      todos:todos||[],sourceSystems:context.sourceSystems,legacyFields:legacyFields.filter(f=>!outOfScope.has(f.object_id)),raid:context.raid,gaps:audience==='internal'?context.gaps:[]}
+     return respond(res,200,{workbook:{executive_summary:str(overall.executive_summary,2000),key_findings:(overall.key_findings||[]).slice(0,8).map(x=>str(x,300)),next_steps:(overall.next_steps||[]).slice(0,8).map(x=>str(x,300)),areas,processes},tables,model:MODEL})
+    }
     const objSystem=rules+' For EACH object listed in "objects" (in the given order) write one short section from what was captured for that object (entries with field notes, answers, legacy_today, notes, source systems and legacy fields, related processes, interfaces, forms/reports, to-dos, requests). '+
      'Return {"area_summary":"1-2 sentences about this area as a whole","objects":[{"id":"object id","overview":"1 sentence: what this object is about for this customer",'+
      '"today_text":"how it works today in one short paragraph (max. 60 words)","today_points":["3-6 key facts as short bullet points: what information is kept and used, who does what, systems, volumes — only the important ones"],'+
