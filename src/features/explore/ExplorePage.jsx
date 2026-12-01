@@ -650,6 +650,7 @@ function Overview({ data, lang, t, session, setCross, setPoints, go }) {
   const remove = async () => { if (confirm('Delete this Explore project with all decisions and open points?')) { await deleteProject(project.id); location.href = url() } }
   return (
     <div className="ex-narrow ex-overview">
+      <Downloads data={data} session={session} />
       <section className="ex-group"><h3>Progress by area</h3>
         {rows.length === 0 ? <p className="ex-empty">Nothing captured yet.</p> : <ul className="ex-areas">{rows.map(r => <li key={r.a.id}>
           <span>{r.a.title}</span>
@@ -687,6 +688,49 @@ function Overview({ data, lang, t, session, setCross, setPoints, go }) {
 
       <p className="ex-foot"><button className="ex-link ex-quietlink" onClick={remove}>Delete this Explore project</button></p>
     </div>
+  )
+}
+
+function Downloads({ data, session }) {
+  const [lang, setLang] = useState(data.project.language === 'de' ? 'de' : 'en')
+  const [audience, setAudience] = useState('client')
+  const [final, setFinal] = useState(false)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const narrative = async (m, kind) => {
+    const { narrativeInput } = await import('./exploreExport.js')
+    const r = await fetch('/api/explore', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'report', kind, language: lang, audience, data: narrativeInput(m) }) })
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Wani could not write the text')
+    return d.narrative
+  }
+  const go = async what => {
+    setBusy(what); setError('')
+    try {
+      const x = await import('./exploreExport.js')
+      const m = x.buildModel(data, lang, audience)
+      if (what === 'excel') await x.downloadExcel(m)
+      if (what === 'status') await x.downloadStatus(m, await narrative(m, 'status'), final)
+      if (what === 'design') await x.downloadDesign(m, await narrative(m, 'design'))
+    } catch (e) { setError(e.message) } finally { setBusy('') }
+  }
+  const row = (key, title, sub, label, wait) => (
+    <li className="ex-dl"><span className="ex-entry-text"><span className="ex-entry-label">{title}</span><span className="ex-entry-sub">{sub}</span></span>
+      <button className="ex-btn" disabled={!!busy} onClick={() => go(key)}>{busy === key ? wait : label}</button></li>
+  )
+  return (
+    <section className="ex-group"><h3>Downloads</h3>
+      <div className="ex-dl-opts">
+        <div className="ex-switch ex-switch-sm" role="radiogroup" aria-label="Language">{[['en', 'English'], ['de', 'Deutsch']].map(([k, l]) => <button key={k} role="radio" aria-selected={lang === k} onClick={() => setLang(k)}>{l}</button>)}</div>
+        <div className="ex-switch ex-switch-sm" role="radiogroup" aria-label="Version">{[['client', 'Customer'], ['internal', 'Internal']].map(([k, l]) => <button key={k} role="radio" aria-selected={audience === k} onClick={() => setAudience(k)}>{l}</button>)}</div>
+      </div>
+      <ul className="ex-entries">
+        {row('status', 'Status report (Word)', <>Where Explore stands — progress per area, blockers, extensions, next steps. <label className="ex-inline-check"><input type="checkbox" checked={final} onChange={e => setFinal(e.target.checked)} /> Final report</label></>, 'Download', 'Writing… (about a minute)')}
+        {row('design', 'Fit-to-standard document (Word)', 'The Explore result — decisions per area and object, extensions, cross-area agreements, apps, open points.', 'Download', 'Writing… (about a minute)')}
+        {row('excel', 'Explore workbook (Excel)', 'Every entry with decision and SAP standard, open points, WRICEF, cross-area topics, apps.', 'Download', 'Preparing…')}
+      </ul>
+      <p className="ex-quiet ex-dl-hint">{audience === 'client' ? 'Customer version: decisions only — no internal comments or suggestions.' : 'Internal version: includes Wani\'s suggestions, comments and confidence.'}</p>
+      {error && <p className="ex-error" role="alert">{error}</p>}
+    </section>
   )
 }
 

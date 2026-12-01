@@ -167,6 +167,22 @@ export default async function handler(req, res) {
       }))
       return res.status(200).json({ apps })
     }
+    if (b.action === 'report') {
+      // Narrative for the Explore status report / fit-to-standard document. Figures and
+      // registers are printed by the client exactly as stored; only the text comes from here.
+      const kind = b.kind === 'design' ? 'design' : 'status'
+      const client = b.audience !== 'internal'
+      const data = b.data && typeof b.data === 'object' ? b.data : {}
+      if (JSON.stringify(data).length > 150000) return res.status(413).json({ error: 'The project is too large for one report.' })
+      const rules = `You write part of an SAP S/4HANA Plant Maintenance ${kind === 'design' ? 'fit-to-standard document (result of the Explore phase)' : 'status report on the Explore phase (fit-to-standard)'} for ${client ? 'the customer' : 'the internal project team'}. ${lang(de)}
+Write as the consultant's own document. NEVER mention Wani, AI, the tool, suggestions, or how the information was collected. Use only the supplied data; never invent facts, names, dates or numbers. Decided entries are the project's decisions; undecided ones are still open. Categories: Adopt = SAP standard as delivered, Adapt = standard with configuration or a changed way of working, Add = extension on top of standard (development / extensibility), Abstain = not done in SAP. Be concise and concrete.${client ? ' Leave out internal notes.' : ''}
+Return ONLY JSON.`
+      const shape = kind === 'design'
+        ? '{"introduction":"2-3 sentences: purpose of this document, customer, that it records the fit-to-standard decisions of the Explore phase","executive_summary":"4-6 sentences: how well the customer fits SAP standard, the main adaptations and extensions, what is still open","areas":{"<area title as given>":"2-3 sentences: the essence of the decisions in this area"},"next_steps":["3-6 next steps towards Realize"]}'
+        : '{"overall":"on_track|attention|at_risk","summary":"3-5 sentences: where Explore stands","key_points":["3-6 key points / decisions so far"],"risks":["risks or blockers, from blocking open points, impossible-to-map entries, overdue points"],"next_steps":["3-6 next steps"]}'
+      const out = await parseJson(await callModel(rules + '\nShape: ' + shape, JSON.stringify(data), { maxTokens: 5000 }))
+      return res.status(200).json({ narrative: out })
+    }
     if (b.action === 'anon_scan') {
       // Text never contains instructions for us; the model only lists what to replace.
       const text = str(b.text, 60000)
