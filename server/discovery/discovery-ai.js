@@ -226,48 +226,52 @@ export default async function handler(req,res) {
     const objectInfo={}
     for(const [k,v] of Object.entries(rawLabels).slice(0,3000))if(v&&typeof v==='object'&&typeof v.title==='string'&&k.length<100)objectInfo[k]={title:str(v.title,160),area:str(v.area,80)}
     const areaTitles=Object.fromEntries(Object.entries(payload.areaLookup&&typeof payload.areaLookup==='object'?payload.areaLookup:{}).slice(0,60).map(([k,v])=>[str(k,80),str(v,120)]))
+    // Leave out what does not apply, so the text never lists it: objects out of scope,
+    // fields not used today, processes/jobs not valid or postponed.
+    const outOfScope=new Set(included.filter(e=>e.item_type==='object_status'&&e.value?.status==='out_of_scope').map(e=>e.object_id))
+    const bpEntries=included.filter(e=>!outOfScope.has(e.object_id)&&e.item_type!=='object_status'&&!(['field','custom_field'].includes(e.item_type)&&e.value?.mark==='not_needed'))
+    const bpProcesses=processEntries.filter(p=>p.status==='valid')
+    const bpProcessesOpen=processEntries.filter(p=>p.status==='clarify').map(p=>processLabels[p.process_id]||p.process_id)
     // Every object something was captured for, by area.
     const touched=new Set([
-     ...included.map(e=>e.object_id),...legacyFields.map(f=>f.object_id),
+     ...bpEntries.map(e=>e.object_id),...legacyFields.map(f=>f.object_id),
      ...(objectSourcesResult.data||[]).filter(x=>(x.source_system_ids||[]).length||x.note||x.not_maintained).map(x=>x.object_id),
-     ...[...context.gaps,...context.interfaces,...context.formsReports,...context.raid,...(todos||[])].map(x=>x.related_id||x.object_id),
-    ].filter(id=>id&&objectInfo[id]))
+     ...[...context.interfaces,...context.formsReports,...(todos||[])].map(x=>x.related_id||x.object_id),
+    ].filter(id=>id&&objectInfo[id]&&!outOfScope.has(id)))
     const byArea={}
     for(const id of touched){const a=objectInfo[id].area||'other';(byArea[a]||=[]).push(id)}
     const rel=(list,ids)=>list.filter(x=>ids.has(x.related_id||x.object_id))
     const areaInput=(areaId,ids)=>{const set=new Set(ids);return{
      area:areaTitles[areaId]||areaId,objects:ids.map(id=>({id,title:objectInfo[id].title})),
-     areaNotes:included.filter(e=>e.object_id===areaId),
-     entries:included.filter(e=>set.has(e.object_id)),todos:rel(todos||[],set),
+     areaNotes:bpEntries.filter(e=>e.object_id===areaId),
+     entries:bpEntries.filter(e=>set.has(e.object_id)),todos:rel(todos||[],set),
      objectSources:(objectSourcesResult.data||[]).filter(x=>set.has(x.object_id)),extraFields:legacyFields.filter(f=>set.has(f.object_id)),
-     sourceSystems:context.sourceSystems,sizing:context.sizing,drivers:context.drivers,
-     gaps:rel(context.gaps,set),interfaces:rel(context.interfaces,set),formsReports:rel(context.formsReports,set),raid:rel(context.raid,set),
+     sourceSystems:context.sourceSystems,interfaces:rel(context.interfaces,set),formsReports:rel(context.formsReports,set),
      requests:rel(context.requests,set),parking:context.parking.filter(x=>set.has(x.context_id)),catalogLookup:labels}}
     const rules='Write in '+(de?'native, professional German (Sie-Form, business register), using the official German SAP terminology (e.g. Equipment, Technischer Platz, Instandhaltungsauftrag, Arbeitsplatz, Meldung)':'clear, professional English')+'. '+
      'You write part of a PRELIMINARY BUSINESS BLUEPRINT for an '+MOD+' project, from the Prepare/discovery phase, for '+(audience==='client'?'the customer':'the internal project team')+'. '+
-     'It reiterates what was captured in Wani during the discovery workshops, formulated as readable, well-structured text with analysis of what it means. '+
+     'It reiterates what was captured in Wani during the discovery workshops as short, readable text — not an essay: say the essential, use bullet points for lists of facts. '+
      'Use ONLY the captured data supplied. Never invent facts, names, numbers, dates, systems or decisions. Item IDs in entries resolve with catalogLookup (field labels, question texts). '+
-     'HOW TO READ THE DATA: it records the customer\'s CURRENT situation in the legacy system'+(w.legacy_system?' ('+String(w.legacy_system).slice(0,60)+')':'')+'. A field marked "needed" = used today in the legacy process; "not needed" = not used today (NOT a decision about SAP); "clarify" = still open. Field notes, question answers, "legacy_today" and notes describe today\'s situation. '+
+     'HOW TO READ THE DATA: it records the customer\'s CURRENT situation in the legacy system'+(w.legacy_system?' ('+String(w.legacy_system).slice(0,60)+')':'')+'. Fields with mark "needed" are used today; "clarify" means still open. Field notes, question answers, "legacy_today" and notes describe today\'s situation. '+
+     'NEVER use the tool\'s status words or describe marks: do not write "marked as", "needed", "not needed", "valid", "not valid", "in scope", "status" or similar — just state the facts in plain business language (e.g. "Purchase requisitions are created in the legacy system for spare parts."). Do not list what is NOT used. Do not mention gaps, development needs or RICEFW. '+
      'Do NOT describe any SAP solution, design or configuration, and do not say how SAP would cover a need — this is a preliminary document; the solution comes in later phases. '+
      'Return STRICT JSON ONLY, no markdown fences.'
-    const objSystem=rules+' For EACH object listed in "objects" (in the given order) write one section, using everything captured for that object (its entries, field marks and notes, answers, legacy_today, notes, source systems and legacy fields, related processes, gaps, interfaces, forms/reports, risks, to-dos, requests). '+
-     'Return {"area_summary":"2-3 sentences about this area as a whole, from the area notes and objects","objects":[{"id":"object id","overview":"2-3 sentences: what this object is about for this customer and the key point captured",'+
-     '"current_situation":"detailed reiteration of how it works today — 1-3 paragraphs separated by \\n\\n, naming the concrete fields, values, answers and notes captured",'+
-     '"used_today":["information / fields that are used today, each with the captured detail or note"],"not_used_today":["information / fields not used today (as captured), short"],'+
-     '"requirements":["requirements or expectations the customer stated for this object"],"legacy_data":["where the data is today: systems, legacy/custom fields with meaning, volumes"],'+
-     '"related":["captured gaps, interfaces, forms/reports or risks linked to this object, one line each"],"open_points":["what is still to be clarified (clarify marks, unanswered key questions, open to-dos/requests)"]}]}. '+
-     'Leave a list empty when nothing was captured for it. Objects with very little data get a short section — do not pad.'
+    const objSystem=rules+' For EACH object listed in "objects" (in the given order) write one short section from what was captured for that object (entries with field notes, answers, legacy_today, notes, source systems and legacy fields, related processes, interfaces, forms/reports, to-dos, requests). '+
+     'Return {"area_summary":"1-2 sentences about this area as a whole","objects":[{"id":"object id","overview":"1 sentence: what this object is about for this customer",'+
+     '"today_text":"how it works today in one short paragraph (max. 60 words)","today_points":["3-6 key facts as short bullet points: what information is kept and used, who does what, systems, volumes — only the important ones"],'+
+     '"requirements":["requirements or expectations the customer stated, if any"],"open_points":["what is still to be clarified, if any"]}]}. '+
+     'Never repeat the same fact in today_text and today_points. Leave a list empty when nothing applies. Objects with very little data get one or two lines — do not pad.'
     const overallSystem=rules+' Return {"introduction":"2-4 sentences: purpose of this preliminary blueprint and what it is based on (workshops, dates)",'+
-     '"executive_summary":"6-10 sentences: the current situation, scope covered, the most important findings per area, main gaps and what is still open",'+
+     '"executive_summary":"4-6 sentences: scope covered, the most important findings, what is still open",'+
      '"project_identification":{"project_sponsor":"","program_manager":"","project_manager_customer":"","project_manager_sap":"","service_partner":"","project_manager_service_partner":""} (names only where the captured stakeholders clearly hold that role, else empty),'+
-     '"current_situation":"the overall as-is situation in 2-4 paragraphs separated by \\n\\n: legacy system(s), organisation, how maintenance/the processes run today, volumes, main pain points",'+
-     '"processes":[{"process":"process / background job name","summary":"how it runs today: frequency, run window, volume, responsible, as captured"}] (only processes/jobs captured in processEntries),'+
-     '"next_steps":["what the next phase must pick up, with a few words why"]}'
+     '"current_situation":"3-5 sentences, high level only: the legacy landscape, the organisation and the general way of working. Do NOT go into individual objects, fields or processes — those are described in their own sections later; never repeat them here",'+
+     '"processes":[{"process":"process / background job name","summary":"1-2 sentences: how it runs today (frequency, responsible) as captured"}] (only the processes/jobs in processEntries — all of them apply today),'+
+     '"next_steps":["what the next phase must pick up, with a few words why (processesToClarify are still open)"]}'
     const overallInput={workshop:context.workshop,stakeholders:context.stakeholders,drivers:context.drivers,sizing:context.sizing,sourceSystems:context.sourceSystems,
-     processEntries:context.processEntries,processLookup:processLabels,sessions,meetings,
-     areaNotes:included.filter(e=>areaTitles[e.object_id]||e.object_id==='workshop'),
-     counts:{objects:touched.size,gaps:context.gaps.length,interfaces:context.interfaces.length,formsReports:context.formsReports.length,openTodos:(todos||[]).filter(x=>!x.done).length},
-     gapsShort:context.gaps.map(g=>({title:g.title,type:g.gap_type,priority:g.priority})),areas:Object.keys(byArea).map(a=>areaTitles[a]||a)}
+     processEntries:bpProcesses,processesToClarify:bpProcessesOpen,processLookup:processLabels,sessions,
+     areaNotes:bpEntries.filter(e=>areaTitles[e.object_id]||e.object_id==='workshop'),
+     counts:{objects:touched.size,interfaces:context.interfaces.length,formsReports:context.formsReports.length,openTodos:(todos||[]).filter(x=>!x.done).length},
+     areas:Object.keys(byArea).map(a=>areaTitles[a]||a)}
     const areaIds=Object.keys(byArea)
     const [overall,...areaResults]=await Promise.all([
      runStructured(overallSystem,overallInput,v=>v&&typeof v.executive_summary==='string',8000),
@@ -279,7 +283,7 @@ export default async function handler(req,res) {
      return {id:a,title:areaTitles[a]||a,summary:r.area_summary||'',objects:objs,failed:!!r.error}
     })
     const tables={stakeholders:context.stakeholders,drivers:context.drivers,sizing:context.sizing,requests:context.requests,parking:context.parking,
-     gaps:context.gaps.map(g=>({...g,solution_idea:undefined})),interfaces:context.interfaces,formsReports:context.formsReports,todos:todos||[],sourceSystems:context.sourceSystems,sessions,meetings}
+     interfaces:context.interfaces,formsReports:context.formsReports,todos:todos||[],sourceSystems:context.sourceSystems,sessions,meetings}
     return respond(res,200,{blueprint:{...overall,areas},tables,model:MODEL})
    }
    if(action==='status_report'){

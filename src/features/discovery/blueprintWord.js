@@ -21,7 +21,7 @@ const T = {
     intro: 'Introduction', introSub: 'Introduction', exec: 'Management / Executive Summary', refs: 'Reference Documents', howTo: 'How to Read this Document',
     preliminary: 'Preliminary document from the Prepare phase: it reiterates what was captured in the discovery workshops. The SAP solution is not part of it; it follows in the later phases.',
     current: 'Current Situation', legacySystems: 'Legacy Systems', sysType: 'Type', usedToday: 'Used today', notUsedToday: 'Not used today', legacyData: 'Legacy data',
-    related: 'Related gaps, interfaces, forms and risks', registers: 'Gaps, Interfaces, Forms and Reports', areaFailed: 'This area could not be written automatically — please download again.',
+    related: 'Related gaps, interfaces, forms and risks', registers: 'Interfaces, Forms and Reports', areaFailed: 'This area could not be written automatically — please download again.',
     howToText: [
       'Project Charter: the current situation, the proposed resolution, scope, goal, objectives, stakeholders, assumptions, constraints and risks.',
       'Business Process Requirements: per topic, how the process runs today, the captured requirements, pain points and open points.',
@@ -71,7 +71,7 @@ const T = {
     intro: 'Einleitung', introSub: 'Einleitung', exec: 'Management Summary', refs: 'Referenzdokumente', howTo: 'Aufbau dieses Dokuments',
     preliminary: 'Vorläufiges Dokument aus der Prepare-Phase: Es gibt wieder, was in den Discovery-Workshops erfasst wurde. Die SAP-Lösung ist nicht Bestandteil; sie folgt in den späteren Phasen.',
     current: 'Ist-Situation', legacySystems: 'Altsysteme', sysType: 'Art', usedToday: 'Heute genutzt', notUsedToday: 'Heute nicht genutzt', legacyData: 'Daten im Altsystem',
-    related: 'Zugehörige Lücken, Schnittstellen, Formulare und Risiken', registers: 'Lücken, Schnittstellen, Formulare und Berichte', areaFailed: 'Dieser Bereich konnte nicht automatisch erstellt werden – bitte erneut herunterladen.',
+    related: 'Zugehörige Lücken, Schnittstellen, Formulare und Risiken', registers: 'Schnittstellen, Formulare und Berichte', areaFailed: 'Dieser Bereich konnte nicht automatisch erstellt werden – bitte erneut herunterladen.',
     howToText: [
       'Projektauftrag: Ist-Situation, vorgeschlagene Lösung, Umfang, Ziel, Projektziele, Stakeholder, Annahmen, Rahmenbedingungen und Risiken.',
       'Anforderungen an die Geschäftsprozesse: je Thema der heutige Ablauf, die erfassten Anforderungen, Schwachstellen und offene Punkte.',
@@ -146,8 +146,8 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [CONTENT],
     borders: { top: thin, bottom: thin, left: none, right: none, insideHorizontal: thin, insideVertical: none },
     rows: [
-      new TableRow({ children: [cell([new Paragraph({ children: [run(label, { bold: true, size: 20 })] }), ...(hint ? [new Paragraph({ children: [run(hint, { size: 16, color: '404040' })] })] : [])], { shading: { type: ShadingType.CLEAR, fill: LIGHT, color: 'auto' } })] }),
-      new TableRow({ children: [cell(content)] }),
+      new TableRow({ children: [cell([new Paragraph({ children: [run(label, { bold: true, size: 20 })] }), ...(hint ? [new Paragraph({ children: [run(hint, { size: 16, color: '404040' })] })] : [])], { shading: { type: ShadingType.CLEAR, fill: 'D9D9D9', color: 'auto' } })] }),
+      new TableRow({ children: [cell(content, { shading: { type: ShadingType.CLEAR, fill: 'F2F2F2', color: 'auto' } })] }),
     ],
   })
   // Label | value rows without a header (label cells grey).
@@ -224,32 +224,20 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   ]
 
   // ---------- 1 Introduction ----------
-  const refRows = [
-    ...(tables.sessions || []).map(x => [x.title, fmtDate(x.date, lang), t.session]),
-    ...(tables.meetings || []).map(x => [x.meeting, fmtDate(x.date, lang), t.meeting]),
-    ...(tables.requests || []).filter(x => ['received', 'done'].includes(x.status)).map(x => [x.item, fmtDate(x.due_date, lang), t.requested]),
-  ]
   const intro = [
     h1(t.intro),
     h2(t.introSub), ...paras(bp.introduction), para(t.preliminary, { run: { italics: true, color: '595959' } }),
     h2(t.exec), ...paras(bp.executive_summary),
-    h2(t.refs), refRows.length ? grid([t.refDoc, t.refDate, t.refType], refRows, [5, 1.5, 2]) : para(t.noRefs, { run: { italics: true, color: '7F7F7F' } }),
     ...((tables.stakeholders || []).length ? [h2(t.stakeholders), grid([t.name, t.organisation, t.role, t.projectRole, t.responsible],
       tables.stakeholders.map(x => [x.name, x.organisation, x.function_role, x.project_role, (x.responsible_for || []).join(', ')]), [2, 2, 2, 2, 2.5])] : []),
   ]
 
   // ---------- 2 Current situation ----------
-  const drivers = tables.drivers || []
-  const sizing = (tables.sizing || []).filter(x => s(x.value))
   const systems = tables.sourceSystems || []
   const current = [
     h1(t.current),
     ...paras(bp.current_situation),
     ...(systems.length ? [h2(t.legacySystems), grid([t.system, t.sysType, t.version, t.note], systems.map(x => [x.name, nice(x.system_type), x.version, x.notes]), [2.2, 1.6, 1.2, 4])] : []),
-    ...(sizing.length ? [h2(t.volumes), grid([t.metric, t.value, t.source, t.note],
-      sizing.map(x => [x.custom_label || sizingLabels[x.metric_id] || nice(x.metric_id), `${x.approx ? t.approx + ' ' : ''}${x.value}${x.custom_unit ? ' ' + x.custom_unit : ''}`, x.source, x.note]), [3, 1.5, 2, 3])] : []),
-    ...(drivers.length ? [h2(t.painGoals), grid([t.kind, t.item, t.priority, t.kpi],
-      drivers.map(x => [x.kind === 'pain' ? t.pain : t.goalKind, x.text, nice(x.priority), [x.kpi, x.baseline].filter(Boolean).join(' / ')]), [1.2, 5, 1.2, 2.5])] : []),
   ]
 
   // ---------- 3 One chapter per SAP area, one section per object ----------
@@ -261,12 +249,12 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     ...(a.objects || []).flatMap(o => [
       h2(o.title),
       ...(s(o.overview) ? [para(o.overview, { run: { bold: false } })] : []),
-      box(t.asIs, '', paras(o.current_situation)), gap(),
-      ...listBlock(t.usedToday, o.used_today),
-      ...listBlock(t.notUsedToday, o.not_used_today),
+      box(t.asIs, '', [
+        ...(s(o.today_text) ? [para(o.today_text)] : []),
+        ...(o.today_points || []).filter(x => s(x)).map(bullet),
+        ...(!s(o.today_text) && !(o.today_points || []).length ? [para(t.notDiscussed, { run: { italics: true, color: '7F7F7F' } })] : []),
+      ]), gap(),
       ...listBlock(t.requirements, o.requirements),
-      ...listBlock(t.legacyData, o.legacy_data),
-      ...listBlock(t.related, o.related),
       ...listBlock(t.openPoints, o.open_points),
     ]),
   ])
@@ -278,12 +266,9 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   ] : []
 
   // ---------- 5 Registers as captured (only when something was captured) ----------
-  const gaps = (tables.gaps || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0))
   const ifs = tables.interfaces || [], forms = tables.formsReports || []
-  const registers = gaps.length || ifs.length || forms.length ? [
+  const registers = ifs.length || forms.length ? [
     h1(t.registers),
-    ...(gaps.length ? [h2(t.gaps), grid([t.no, t.gapTitle, t.gapType, t.ricefw, t.size, t.priority, t.status],
-      gaps.map(g => [g.seq, [g.title, g.description].filter(Boolean).join(' – '), nice(g.gap_type), nice(g.ricefw), g.size, nice(g.priority), nice(g.status)]), [0.7, 5, 1.7, 1.5, 0.75, 1.15, 1.05])] : []),
     ...(ifs.length ? [h2(t.interfaces), grid([t.ifName, t.partnerSystem, t.direction, t.data, t.frequency, t.technology, t.status],
       ifs.map(x => [x.name, x.partner_system, nice(x.direction), x.data_text, x.frequency, x.technology, nice(x.status)]), [1.9, 1.5, 1.3, 2.3, 1.4, 1.5, 1.1])] : []),
     ...(forms.length ? [h2(t.forms), grid([t.formName, t.formKind, t.usedBy, t.frequency, t.todayIn, t.note],
