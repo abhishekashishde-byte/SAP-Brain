@@ -226,7 +226,7 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   const cover = [
     // Title block as in the classic blueprint template.
     new Paragraph({ border: { top: { style: BorderStyle.SINGLE, size: 36, color: GOLD, space: 1 } }, spacing: { after: 600 }, children: [] }),
-    new Paragraph({ spacing: { after: 500 }, children: [new TextRun({ text: t.title, font: 'Arial Black', bold: true, size: 64, color: GOLD })] }),
+    new Paragraph({ spacing: { after: 500 }, children: [new TextRun({ text: t.title, font: 'Arial Black', size: 64, color: GOLD })] }),
     new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: `${t.scenario}: ${scenario.toUpperCase()}`, font: FONT, bold: true, size: 30, color: GOLD })] }),
     new Paragraph({ spacing: { after: 900 }, children: [new TextRun({ text: `${t.process}: ${processName.toUpperCase()}`, font: FONT, bold: true, size: 30, color: GOLD })] }),
     new Paragraph({ spacing: { after: 120 }, children: [run(t.projectId, { bold: true, size: 20, color: GOLD })] }),
