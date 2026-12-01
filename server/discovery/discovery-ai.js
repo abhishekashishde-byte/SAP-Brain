@@ -59,7 +59,7 @@ export default async function handler(req,res) {
  try{
   const {db,user}=await authenticated(req)
   const {action,workshopId,payload={}}=req.body||{}
-  if(!['minutes','status_report','report_corrections','followups','ask','suggest_extra_fields','classify_gap','group_gaps','followup_email','template_anonymise','translate_de'].includes(action))return respond(res,400,{error:'Invalid action'})
+  if(!['minutes','status_report','blueprint','report_corrections','followups','ask','suggest_extra_fields','classify_gap','group_gaps','followup_email','template_anonymise','translate_de'].includes(action))return respond(res,400,{error:'Invalid action'})
   if(!workshopId)return respond(res,400,{error:'Workshop ID required'})
   const {data:w,error}=await db.from('discovery_workshops').select('*').eq('id',workshopId).eq('owner_id',user.id).single()
  const MOD=moduleOf(w).label
@@ -155,7 +155,7 @@ export default async function handler(req,res) {
    const valid=new Set(gaps.map(g=>g.id))
    return respond(res,200,{groups:output.groups.filter(g=>g.gap_ids.every(x=>valid.has(x))),model:MODEL})
   }
-  if(action==='minutes'||action==='status_report'||action==='report_corrections'){
+  if(action==='minutes'||action==='status_report'||action==='report_corrections'||action==='blueprint'){
    const [stakeholdersResult,driversResult,sizingResult,requestsResult,parkingResult,gapsResult,interfacesResult,formsResult,raidResult]=await Promise.all([
     db.from('discovery_stakeholders').select('name,organisation,function_role,project_role,responsible_for,present,note,is_internal').eq('workshop_id',w.id),
     db.from('discovery_drivers').select('kind,text,priority,affected,kpi,baseline,note').eq('workshop_id',w.id),
@@ -213,6 +213,47 @@ export default async function handler(req,res) {
     const out=await runStructured(system,input,v=>v&&Array.isArray(v.changes),8000)
     const changes=out.changes.filter(c=>c&&String(c.correction||'').trim()).slice(0,60).map(c=>({section:String(c.section||'').slice(0,120),kind:['changed','added','removed'].includes(c.kind)?c.kind:'changed',before:String(c.before||'').slice(0,600),after:String(c.after||'').slice(0,600),correction:String(c.correction).slice(0,600)}))
     return respond(res,200,{changes,styleOnly:Number(out.style_only_edits)||0,comparedWith:original?'original':'captured',de})
+   }
+   if(action==='blueprint'){
+    // Business Blueprint (.docx): the narrative and analysis come from Wani, the registers
+    // (stakeholders, gaps, interfaces, forms, risks, actions …) are passed through as captured.
+    const de=payload.language==='de'||(!payload.language&&w.client_language==='de')
+    const tx=await db.from('discovery_transcripts').select('meeting_title,meeting_date,created_at').eq('workshop_id',w.id)
+    const meetings=tx.error?[]:(tx.data||[]).map(x=>({meeting:x.meeting_title,date:x.meeting_date||String(x.created_at||'').slice(0,10)}))
+    const sessions=Array.isArray(payload.sessions)?payload.sessions.slice(0,30).map(x=>({date:String(x.date||'').slice(0,20),title:String(x.title||'').slice(0,160)})):[]
+    const rules='Write in '+(de?'native, professional German (Sie-Form, business register), using the official German SAP terminology (e.g. Equipment, Technischer Platz, Instandhaltungsauftrag, Arbeitsplatz)':'clear, professional English')+'. '+
+     'You write part of a BUSINESS BLUEPRINT document for an '+MOD+' SAP project, for '+(audience==='client'?'the customer':'the internal project team')+'. It documents what was discussed in the discovery workshops, with a detailed analysis. '+
+     'Use ONLY the captured information supplied (entries with catalogLookup labels, answers, notes, processes/jobs, source systems, legacy fields, sizing, pain points and goals (drivers), stakeholders, gaps, interfaces, forms/reports, risks, requests, to-dos, parking lot, sessions, meetings). Never invent facts, names, numbers, dates, systems or decisions. Where something was not discussed, say so briefly ("'+(de?'Im Workshop nicht besprochen.':'Not discussed in the workshops.')+'") instead of filling it. '+
+     'Be detailed and concrete: name the SAP objects, legacy fields, values, volumes and agreements that were captured; analyse what they mean for the project. '+
+     'HOW TO READ THE DATA: discovery records the customer\'s CURRENT situation in the legacy system'+(w.legacy_system?' ('+String(w.legacy_system).slice(0,60)+')':'')+'. A field marked "needed" means the legacy process uses that information today; "not needed" means it is not used today — not a decision about SAP. '+
+     (decisionsOn?'Statements about the future SAP design are allowed only where an explicit decision entry says so; present them as decisions. Everything else about SAP is a consideration for the next phase.':'This project records no decisions yet: never present anything as decided for SAP. Write SAP-related content as considerations and questions for the next phase (Explore), e.g. which SAP standard object or function would cover a need.')+' '+
+     'Return STRICT JSON ONLY, no markdown fences.'
+    const charterSystem=rules+' Return: {'+
+     '"introduction":"2-4 sentences: purpose of this blueprint and what it is based on (workshops, dates, participants\' areas)",'+
+     '"executive_summary":"6-10 sentences for management: situation, scope, the most important findings, main gaps and risks, what the next phase must do",'+
+     '"project_identification":{"project_sponsor":"","program_manager":"","project_manager_customer":"","project_manager_sap":"","service_partner":"","project_manager_service_partner":""} (names only where the captured stakeholders clearly hold that role, else empty),'+
+     '"current_situation":"the as-is situation in 2-4 paragraphs separated by \\n\\n: legacy system(s), how the processes run today, volumes, organisation, main pain points",'+
+     '"proposed_resolution":"1-3 paragraphs: what the project will deliver, based on the captured goals and scope; SAP design only as decided or as considerations",'+
+     '"solution_description":"1-2 paragraphs: the SAP areas, objects and processes in scope",'+
+     '"project_goal":"1 paragraph, from the captured goals/drivers",'+
+     '"objectives":[{"objective":"objective derived from a captured goal or driver, SMART where the data allows","measure":"KPI / baseline / target as captured, else \\"'+(de?'noch festzulegen':'to be defined')+'\\""}],'+
+     '"assumptions":["captured assumptions"],"constraints":["captured constraints, e.g. timelines, legacy limits, regulations"],'+
+     '"processes":[{"area":"SAP area","process":"business process / topic name","as_is":"detailed analysis of how it works today — 1-3 paragraphs separated by \\n\\n","requirements":["each concrete requirement or information need that was captured"],"pain_points":["captured pain points for this process"],"sap_considerations":"how SAP standard could cover it (objects, transactions/Fiori apps named in the catalog), as considerations or captured decisions","open_points":["what is still open for this process"]}],'+
+     '"next_steps":["what the next phase must pick up, with a few words why"]}. '+
+     'processes: one entry per topic that was actually discussed (skip topics with nothing captured), grouped and ordered by SAP area.'
+    const mdSystem=rules+' Return the MASTER DATA CONCEPT: {"master_data":[{"element":"master data element, e.g. Equipment, Functional location, Material, Work center, Task list, Maintenance plan, BOM, Measuring point, Vendor","requirements":["concrete requirements and expectations captured for this element — what must be kept, structures, numbering, classification, regulatory or quality needs"],'+
+     '"systems":[{"system":"current system or file holding this data (from source systems / object sources)","facility":"site / plant if captured, else empty","business_unit":"if captured, else empty","sap_treatment":"replaced|not_replaced|interface|unclear","note":"short"}],'+
+     '"conversion":{"volume":"record counts from sizing, else empty","source":"where the data comes from","fields":["notable legacy fields, especially custom ones, and how they map to SAP as captured (or that the mapping is open)"],"quality":"data quality / cleansing points captured, else empty","approach":"how the data is expected to be migrated as far as captured; otherwise what must be clarified"},'+
+     '"maintenance":"who maintains this data today and how (organisation, responsibilities) as captured, else empty","open_points":["open questions for this element"]}]}. '+
+     'Include only master data elements that the workshops actually touched. Transactional objects (orders, notifications, confirmations) are NOT master data.'
+    const input={...context,catalogLookup:labels,processLookup:processLabels,sessions,meetings}
+    const [charter,md]=await Promise.all([
+     runStructured(charterSystem,input,v=>v&&typeof v.executive_summary==='string'&&Array.isArray(v.processes),16000),
+     runStructured(mdSystem,input,v=>v&&Array.isArray(v.master_data),12000),
+    ])
+    const tables={stakeholders:context.stakeholders,drivers:context.drivers,sizing:context.sizing,requests:context.requests,parking:context.parking,
+     gaps:context.gaps,interfaces:context.interfaces,formsReports:context.formsReports,raid:context.raid,todos:todos||[],sourceSystems:context.sourceSystems,sessions,meetings}
+    return respond(res,200,{blueprint:{...charter,master_data:md.master_data},tables,model:MODEL})
    }
    if(action==='status_report'){
     const de=payload.language==='de'||(!payload.language&&w.client_language==='de')

@@ -11,6 +11,8 @@ import {LegacyImportPanel,LegacyHintsPanel} from './LegacyImport.jsx'
 import {processCatalog} from './processCatalog.js'
 import {exportCSV,exportJSON,exportMarkdown,exportXLSX,printReport,exportScopePack} from './exports.js'
 import {coverageByArea,downloadStatusReport} from './statusReport.js'
+import {downloadBlueprint} from './blueprintWord.js'
+import {SIZING_METRICS} from './firstCallData.js'
 import FirstCall,{FIRST_CALL_SECTIONS} from './FirstCall.jsx'
 import {loadFirstCall,addFirstCall,removeFirstCall,createFirstCallQueue,SIZING_LINKS} from './firstCallData.js'
 import FitGap from './FitGap.jsx'
@@ -154,6 +156,7 @@ export default function DiscoveryWorkshop({session}) {
  const [newTodo,setNewTodo]=useState('')
  const [audience,setAudience]=useState('client')
  const [reportBusy,setReportBusy]=useState(false)
+ const [bpBusy,setBpBusy]=useState(false)
  const [corrBusy,setCorrBusy]=useState(false)
  const [corrections,setCorrections]=useState(null)
  const [corrPicked,setCorrPicked]=useState({})
@@ -409,6 +412,27 @@ export default function DiscoveryWorkshop({session}) {
    const stored=await supabase.storage.from('discovery-transcripts').upload(session.user.id+'/'+workshop.id+'/reports/'+reportId+'.txt',new Blob([JSON.stringify({report:data.report,language,audience,generatedAt:new Date().toISOString()})],{type:'text/plain'}),{upsert:false,contentType:'text/plain'})
    await downloadStatusReport({workshop,report:data.report,coverage,todos,sessions,audience,language,reportId:stored.error?null:reportId})
   }catch(e){setError('Status report could not be created: '+e.message)}finally{setReportBusy(false)}
+ }
+
+ // Business Blueprint (.docx): Wani writes the narrative and analysis from everything captured;
+ // the registers (stakeholders, gaps, interfaces, forms, risks, actions) are printed as captured.
+ async function makeBlueprint(){
+  if(!workshop)return
+  setBpBusy(true);setError('')
+  try{
+   const language=reportLang||workshop.client_language||'en'
+   const sessions=(engagementSessions.length?engagementSessions:[workshop]).map(w=>({date:w.call_date,title:w.title}))
+   const labels=Object.fromEntries(discoveryCatalog.objects.flatMap(o=>[
+    [o.id,{title:o.title,area:o.area,tcodes:o.tcodes}],
+    ...o.fields.map(x=>[x.id,x.label]),...o.questions.map(x=>[x.id,x.text]),...o.decisions.map(x=>[x.id,x.text])
+   ]))
+   const res=await fetch('/api/discovery-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+    body:JSON.stringify({workshopId:workshop.id,action:'blueprint',payload:{audience,language,catalogLookup:labels,processLookup:Object.fromEntries(processCatalog.processes.map(p=>[p.id,p.title])),sessions}})})
+   const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'Blueprint failed')
+   const deNames={pm:'Instandhaltung',pp:'Produktionsplanung',mm:'Materialwirtschaft'}
+   const moduleLabel=language==='de'?(deNames[activeModuleKey]||activeModule.name):activeModule.name
+   await downloadBlueprint({workshop,blueprint:data.blueprint,tables:data.tables,moduleLabel,language,audience,sizingLabels:Object.fromEntries(SIZING_METRICS.map(([id,label])=>[id,label]))})
+  }catch(e){setError('Business Blueprint could not be created: '+e.message)}finally{setBpBusy(false)}
  }
  async function readCorrectedReport(file){
   if(!file)return
@@ -772,6 +796,7 @@ export default function DiscoveryWorkshop({session}) {
  <div className="dw-report-box"><div><strong>{workshop.status==='done'?'Final report (Word)':'Status report — work in progress (Word)'}<span className={`dw-phase ${workshop.status==='done'?'dw-phase-done':''}`}>{workshop.status==='done'?'Discovery completed':'In progress'}</span></strong><span className="dw-caption">{workshop.status==='done'?(decisionsOn?'Summary, progress, what was discussed, key points, decisions, remaining open points, risks and what the next phase picks up.':'Summary, progress, what was discussed, key points, remaining open points, risks and what the next phase picks up.'):'Summary, progress by area, what has been discussed, key points and what is still to be covered — no open points or risks yet.'}</span><button type="button" className="dw-link-button" onClick={()=>setDiscoveryDone(workshop.status!=='done')}>{workshop.status==='done'?'Reopen discovery (back to work in progress)':'Mark discovery as completed → final report'}</button></div><label className="dw-report-lang">Language<select value={reportLang||workshop.client_language||'en'} onChange={e=>setReportLang(e.target.value)}><option value="en">English</option><option value="de">Deutsch (German)</option></select></label><button className="dw-button dw-primary" disabled={reportBusy} onClick={makeStatusReport}>{reportBusy?'Writing report…':workshop.status==='done'?'Download final report (.docx)':'Download WIP report (.docx)'}</button>
  <button type="button" className="dw-button" disabled={corrBusy} title="Upload a report you corrected in Word — Wani finds your changes and updates the workshop" onClick={()=>corrInput.current?.click()}>{corrBusy?'Comparing… (up to a minute)':'Upload corrected report'}</button>
  <input ref={corrInput} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';readCorrectedReport(f)}}/></div>
+ <div className="dw-report-box"><div><strong>Business Blueprint (Word)</strong><span className="dw-caption">Blueprint document of what was discussed, with analysis: management summary, project charter (current situation, proposed resolution, scope, objectives, stakeholders, assumptions, risks), business process requirements per topic, master data concept with data conversion, gaps (RICEFW), interfaces, forms and reports, open points and sign-off. Uses the language and customer/internal choice of the report above.</span></div><button className="dw-button dw-primary" disabled={bpBusy} onClick={makeBlueprint}>{bpBusy?'Writing blueprint… (1–2 minutes)':'Download Business Blueprint (.docx)'}</button></div>
  {corrections&&<div className="dw-corrections" role="region" aria-label="Changes found in the corrected report">
   <div className="dw-corrections-head"><div><strong>{corrections.changes.length?`${corrections.changes.length} change${corrections.changes.length===1?'':'s'} found in ${corrections.fileName}`:`No factual changes found in ${corrections.fileName}`}</strong><span className="dw-caption">{corrections.comparedWith==='original'?'Compared with the report Wani generated.':'Original not found — compared with the captured workshop data.'}{corrections.styleOnly?` ${corrections.styleOnly} wording-only edit${corrections.styleOnly===1?'':'s'} ignored.`:''} Selected changes go through transcript analysis: clear ones update the fields directly, the rest wait for your review — each marked "via report correction".</span></div><button className="dw-button" onClick={()=>setCorrections(null)}>Close</button></div>
   {corrections.changes.map((c,i)=><label key={i} className="dw-correction"><input type="checkbox" checked={!!corrPicked[i]} onChange={e=>setCorrPicked(p=>({...p,[i]:e.target.checked}))}/><div><span className="dw-corr-meta">{c.section} · {c.kind==='added'?'Added':c.kind==='removed'?'Removed':'Changed'}</span>{c.before&&<p className="dw-corr-before">{c.before}</p>}{c.after&&<p className="dw-corr-after">{c.after}</p>}<p className="dw-corr-fix">→ {c.correction}</p></div></label>)}
