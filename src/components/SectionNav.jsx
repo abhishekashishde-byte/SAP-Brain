@@ -22,7 +22,7 @@ export const SECTIONS = [
 ]
 
 export function currentSection(path = typeof window !== 'undefined' ? window.location.pathname : '/') {
-  if (path.startsWith('/discovery')) return 'implementation'
+  if (path.startsWith('/discovery') || path.startsWith('/explore')) return 'implementation'
   const hit = SECTIONS.find(s => s.href !== '/' && path.startsWith(s.href))
   return hit ? hit.key : 'chat'
 }

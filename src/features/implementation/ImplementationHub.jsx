@@ -18,7 +18,6 @@ const MODULES = [
 
 const PHASES = [
   { n: '02', name: 'Prepare', text: 'Governance, scope baseline, plan' },
-  { n: '03', name: 'Explore', text: 'Fit-to-standard, design, backlog' },
   { n: '04', name: 'Realize', text: 'Configuration, build, migration, test' },
   { n: '05', name: 'Deploy', text: 'Cutover, enablement, go-live' },
   { n: '06', name: 'Run', text: 'Hypercare, handover, improvement' },
@@ -109,6 +108,20 @@ export default function ImplementationHub({ session }) {
               ))}
             </ul>
           )}
+        </div>
+      </section>
+
+      <section className="ih-phase ih-explore" aria-labelledby="ih-explore">
+        <div className="ih-phase-head">
+          <div>
+            <span className="ih-phase-num">Phase 03</span>
+            <h2 id="ih-explore">Explore</h2>
+            <p>Fit-to-standard for PM: hold every requirement from the Prepare phase against SAP standard, decide Adopt, Adapt, Add or Abstain, drive the open points and agree cross-area topics. Entries decided as Add become WRICEF changes.</p>
+          </div>
+          <span className="ih-pill ih-pill-live">PM</span>
+        </div>
+        <div className="ih-explore-actions">
+          <a className="ih-link" href="/explore?module=pm">Open Explore projects</a>
         </div>
       </section>
 

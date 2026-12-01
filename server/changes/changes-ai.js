@@ -29,7 +29,7 @@ Return ONLY JSON:
  "rules":["business rule"],"volumes":"data volumes or empty","exceptions":["exception / special case"],
  "authorization":"who may do what, or empty","integration":"other processes / systems touched, or empty","open_questions":["what is still unclear"]}`
 
-const STANDARD = `${PERSONA}
+export const STANDARD = `${PERSONA}
 Judge whether standard SAP S/4HANA covers this requirement, and if not, propose the custom solution.
 Use web_search (SAP Help, Fiori apps library, SAP Community) to verify apps, CDS views and releases you name.
 Return ONLY JSON:
@@ -70,7 +70,7 @@ Return ONLY JSON:
 {"regression_scope":[{"area":"process / app / interface","why":"how this change could affect it","retest":"what to retest"}],
  "cases":[{"id":"UT-01","type":"unit|negative|authorization|integration|regression","title":"…","preconditions":"…","steps":["…"],"expected":"…","data":"test data or empty"}]}`
 
-const ctxBlock = c => [
+export const ctxBlock = c => [
   c.summary && `REQUIREMENT SUMMARY:\n${json(c.summary)}`,
   c.conversation?.length && `REQUIREMENT CONVERSATION:\n${c.conversation.slice(-30).map(m => `${m.role === 'user' ? 'Consultant' : 'Wani'}: ${str(m.text, 4000)}`).join('\n')}`,
   c.standard && `STANDARD CHECK & DESIGN:\n${json(c.standard)}`,

@@ -1,0 +1,182 @@
+// Explore phase data: projects, items (one per captured entry), object alignment,
+// open points and cross-area topics. Import turns a Prepare-phase PM workshop (all its
+// sessions) into Explore items and open points.
+import { supabase } from '../../supabaseClient'
+import { DISCOVERY_MODULES } from '../discovery/catalog.js'
+import { PROCESS_CATALOGS } from '../discovery/processCatalog.js'
+import { localizeObject, localizeProcess, getAreaTitle } from '../discovery/i18n.js'
+
+const need = r => { if (r.error) throw r.error; return r.data }
+export const PM = DISCOVERY_MODULES.pm.catalog
+export const PM_PROCESSES = PROCESS_CATALOGS.pm
+
+export const CATEGORIES = ['adopt', 'adapt', 'add', 'abstain']
+export const CROSS_TOPICS = ['asset_accounting', 'controlling', 'materials', 'production', 'purchasing', 'hr_time', 'quality', 'warehouse', 'projects', 'ehs']
+export const PROCESS_OBJECT = 'processes'
+
+export const TXT = {
+  en: {
+    cat: { adopt: 'Adopt', adapt: 'Adapt', add: 'Add', abstain: 'Abstain' },
+    catHint: { adopt: 'SAP standard as delivered', adapt: 'Standard with configuration or a changed way of working', add: 'Extension on top of standard (development, extensibility, add-on)', abstain: 'Not done in SAP' },
+    cross: { asset_accounting: 'Asset accounting', controlling: 'Cost centres & controlling', materials: 'Materials & spare parts', production: 'Production & work centres', purchasing: 'Purchasing & services', hr_time: 'HR & time recording', quality: 'Quality & calibration', warehouse: 'Warehouse & stock', projects: 'Projects & capex', ehs: 'Safety & work permits' },
+    crossWith: { asset_accounting: 'FI-AA', controlling: 'CO', materials: 'MM', production: 'PP', purchasing: 'MM-PUR', hr_time: 'HCM / CATS', quality: 'QM', warehouse: 'EWM / IM', projects: 'PS', ehs: 'EHS' },
+    processes: 'Processes & background jobs', usedToday: 'Used today', today: 'How it works today', note: 'Note', toClarify: 'to clarify',
+  },
+  de: {
+    cat: { adopt: 'Adopt', adapt: 'Adapt', add: 'Add', abstain: 'Abstain' },
+    catHint: { adopt: 'SAP-Standard wie ausgeliefert', adapt: 'Standard mit Customizing oder geänderter Arbeitsweise', add: 'Erweiterung zum Standard (Entwicklung, Erweiterbarkeit, Add-on)', abstain: 'Nicht in SAP abgebildet' },
+    cross: { asset_accounting: 'Anlagenbuchhaltung', controlling: 'Kostenstellen & Controlling', materials: 'Material & Ersatzteile', production: 'Produktion & Arbeitsplätze', purchasing: 'Einkauf & Dienstleistungen', hr_time: 'Personal & Zeiterfassung', quality: 'Qualität & Kalibrierung', warehouse: 'Lager & Bestand', projects: 'Projekte & Investitionen', ehs: 'Arbeitssicherheit & Freigaben' },
+    crossWith: { asset_accounting: 'FI-AA', controlling: 'CO', materials: 'MM', production: 'PP', purchasing: 'MM-PUR', hr_time: 'HCM / CATS', quality: 'QM', warehouse: 'EWM / IM', projects: 'PS', ehs: 'EHS' },
+    processes: 'Prozesse & Hintergrundjobs', usedToday: 'Wird heute genutzt', today: 'Wie es heute läuft', note: 'Notiz', toClarify: 'zu klären',
+  },
+}
+
+// Objects of the PM catalog (localized), plus a pseudo-object for processes without one.
+export function objectsFor(language) {
+  const t = TXT[language] || TXT.en
+  const areas = PM.areas.map(a => ({ id: a.id, title: getAreaTitle(a, language) }))
+  const objects = PM.objects.map(o => localizeObject(o, language))
+  return {
+    areas: [...areas, { id: 'processes', title: t.processes }],
+    objects: [...objects, { id: PROCESS_OBJECT, area: 'processes', title: t.processes, plain: 'Periodic processes, background jobs and process variants', tcodes: [], fields: [], questions: [] }],
+  }
+}
+
+// ---- CRUD
+export const listProjects = ownerId => supabase.from('explore_projects').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).then(need)
+export const createProject = v => supabase.from('explore_projects').insert(v).select('*').single().then(need)
+export const updateProject = (id, v) => supabase.from('explore_projects').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
+export const deleteProject = id => supabase.from('explore_projects').delete().eq('id', id).then(need)
+export async function loadProject(id) {
+  const [p, items, objects, points, cross, changes] = await Promise.all([
+    supabase.from('explore_projects').select('*').eq('id', id).single().then(need),
+    supabase.from('explore_items').select('*').eq('project_id', id).order('sort').then(need),
+    supabase.from('explore_objects').select('*').eq('project_id', id).then(need),
+    supabase.from('explore_open_points').select('*').eq('project_id', id).order('created_at').then(need),
+    supabase.from('explore_cross').select('*').eq('project_id', id).then(need),
+    supabase.from('wani_changes').select('id,number,title,step,ricefw,explore_item_ids,updated_at').eq('explore_project_id', id).order('number').then(need).catch(() => []),
+  ])
+  return { project: p, items, objects, points, cross, changes }
+}
+export const addItem = v => supabase.from('explore_items').insert(v).select('*').single().then(need)
+export const updateItem = (id, v) => supabase.from('explore_items').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
+export const deleteItem = id => supabase.from('explore_items').delete().eq('id', id).then(need)
+export const saveObject = v => supabase.from('explore_objects').upsert(v, { onConflict: 'project_id,object_id' }).select('*').single().then(need)
+export const addPoint = v => supabase.from('explore_open_points').insert(v).select('*').single().then(need)
+export const updatePoint = (id, v) => supabase.from('explore_open_points').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
+export const deletePoint = id => supabase.from('explore_open_points').delete().eq('id', id).then(need)
+export const saveCross = v => supabase.from('explore_cross').upsert(v, { onConflict: 'project_id,topic' }).select('*').single().then(need)
+
+// ---- Import from Prepare (discovery workshops, PM)
+export async function prepareWorkshops(ownerId) {
+  const rows = await supabase.from('discovery_workshops').select('id,client_name,title,project_name,call_date,catalog_id,engagement_id,session_no,legacy_system,client_language').eq('owner_id', ownerId).order('call_date', { ascending: false }).then(need)
+  return rows.filter(w => !w.catalog_id || w.catalog_id === PM.catalogId)
+}
+
+const plain = v => v == null ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? Object.values(v).filter(x => typeof x === 'string' || typeof x === 'number').join(', ') : String(v)
+const filled = v => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
+
+export async function importFromPrepare(workshop, project, language) {
+  const t = TXT[language] || TXT.en
+  // All sessions of the same engagement, oldest first; later sessions win for the same entry.
+  let sessions = [workshop]
+  if (workshop.engagement_id) {
+    sessions = await supabase.from('discovery_workshops').select('id,call_date,session_no').eq('engagement_id', workshop.engagement_id).order('session_no').then(need)
+  }
+  const ids = sessions.map(s => s.id)
+  const q = table => supabase.from(table).select('*').in('workshop_id', ids).then(need)
+  const [entries, legacy, todos, processes, requests, parking] = await Promise.all([
+    q('discovery_entries'), q('discovery_legacy_fields'), q('discovery_todos'), q('discovery_process_entries'), q('discovery_requests'), q('discovery_parking'),
+  ])
+  const order = Object.fromEntries(ids.map((id, i) => [id, i]))
+  const latest = (rows, key) => { const m = new Map(); for (const r of [...rows].sort((a, b) => order[a.workshop_id] - order[b.workshop_id])) m.set(key(r), r); return [...m.values()] }
+  const ent = latest(entries, e => [e.object_id, e.item_type, e.item_id].join('::'))
+  const procs = latest(processes, p => p.process_id)
+  const outOfScope = new Set(ent.filter(e => e.item_type === 'object_status' && e.value?.status === 'out_of_scope').map(e => e.object_id))
+  const { objects } = objectsFor(language)
+  const byId = Object.fromEntries(objects.map(o => [o.id, o]))
+
+  const items = [], points = []
+  let sort = 0
+  const push = (object_id, x) => items.push({ project_id: project.id, object_id, origin: 'prepare', sort: sort++, ...x })
+  for (const o of objects) {
+    if (o.id === PROCESS_OBJECT || outOfScope.has(o.id)) continue
+    const mine = ent.filter(e => e.object_id === o.id)
+    for (const e of mine) {
+      const v = e.value || {}
+      const ref = [e.object_id, e.item_type, e.item_id].join('::')
+      if (e.item_type === 'field' || e.item_type === 'custom_field') {
+        if (!['needed', 'clarify'].includes(v.mark)) continue
+        const label = e.item_type === 'field' ? (o.fields.find(f => f.id === e.item_id)?.label || e.item_id) : (v.label || v.text || e.item_id)
+        push(o.id, { kind: 'field', source_ref: ref, label, today: v.note || t.usedToday })
+        if (v.mark === 'clarify') points.push({ object_id: o.id, text: label + (v.note ? ' — ' + v.note : '') + ' (' + t.toClarify + ')', origin: 'prepare', source_ref: ref })
+      } else if (e.item_type === 'question' || e.item_type === 'custom_question') {
+        if (!filled(v.answer) && !v.note) continue
+        const label = e.item_type === 'question' ? (o.questions.find(x => x.id === e.item_id)?.text || e.item_id) : (v.text || v.label || e.item_id)
+        push(o.id, { kind: 'question', source_ref: ref, label, today: [plain(v.answer), v.other, v.note].filter(Boolean).join(' — ') })
+      } else if ((e.item_type === 'legacy_today' || e.item_type === 'note') && v.text) {
+        push(o.id, { kind: 'note', source_ref: ref, label: e.item_type === 'note' ? t.note : t.today, today: v.text })
+      }
+    }
+    for (const f of legacy.filter(f => f.object_id === o.id && f.sap_handling !== 'not_needed')) {
+      push(o.id, { kind: 'legacy_field', source_ref: 'legacy::' + f.id, label: f.source_field, today: [f.meaning, f.used_today].filter(Boolean).join(' — '), requirement: f.note || '' })
+    }
+  }
+  for (const p of procs.filter(p => ['valid', 'clarify'].includes(p.status))) {
+    const cat = PM_PROCESSES.processes.find(x => x.id === p.process_id)
+    const def = cat ? localizeProcess(cat, language) : null
+    const title = def?.title || p.custom?.title || p.process_id
+    const rel = String(def?.relatedObjects || '').split(',').map(s => s.trim()).find(id => byId[id] && !outOfScope.has(id))
+    const answers = Object.entries(p.answers || {}).map(([qid, a]) => { const qq = def?.questions?.find(x => x.id === qid); return filled(a?.answer) ? (qq ? qq.text + ': ' : '') + plain(a.answer) : '' }).filter(Boolean)
+    push(rel || PROCESS_OBJECT, { kind: 'process', source_ref: 'process::' + p.process_id, label: title, today: [p.frequency, p.run_window, p.responsible, p.today, ...answers, p.note].filter(Boolean).join(' — ') })
+    if (p.status === 'clarify') points.push({ object_id: rel || PROCESS_OBJECT, text: title + ' (' + t.toClarify + ')' + (p.note ? ' — ' + p.note : ''), origin: 'prepare', source_ref: 'process::' + p.process_id })
+  }
+  const seen = new Set()
+  const once = s => { const k = String(s).trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true }
+  for (const x of todos.filter(x => !x.done && once(x.text))) points.push({ object_id: byId[x.object_id] ? x.object_id : null, text: x.text, owner_name: x.owner || null, due_date: x.due_date || null, origin: 'prepare', source_ref: 'todo::' + x.id })
+  for (const x of requests.filter(x => (x.status || 'open') === 'open' && once(x.item))) points.push({ object_id: byId[x.related_id] ? x.related_id : null, text: x.item + (x.note ? ' — ' + x.note : ''), due_date: x.due_date || null, origin: 'prepare', source_ref: 'request::' + x.id })
+  for (const x of parking.filter(x => x.status !== 'dropped' && once(x.text))) points.push({ object_id: byId[x.context_id] ? x.context_id : null, text: x.text, origin: 'prepare', source_ref: 'parking::' + x.id })
+
+  const insertedItems = []
+  for (let i = 0; i < items.length; i += 200) insertedItems.push(...await supabase.from('explore_items').insert(items.slice(i, i + 200)).select('*').then(need))
+  const rows = points.map(p => ({ ...p, project_id: project.id }))
+  for (let i = 0; i < rows.length; i += 200) await supabase.from('explore_open_points').insert(rows.slice(i, i + 200)).then(need)
+  await updateProject(project.id, { source_workshop_ids: ids })
+  return { items: insertedItems.length, points: rows.length }
+}
+
+// ---- WRICEF: "Add" entries are built as changes in the Changes section, linked to the project.
+export const RICEFW = ['workflow', 'report', 'interface', 'conversion', 'enhancement', 'form', 'extensibility', 'other']
+export const RICEFW_LABEL = { workflow: 'Workflow', report: 'Report', interface: 'Interface', conversion: 'Conversion', enhancement: 'Enhancement', form: 'Form', extensibility: 'Key-user extensibility', other: 'Other' }
+export const loadChanges = projectId => supabase.from('wani_changes').select('id,number,title,step,ricefw,explore_item_ids,updated_at').eq('explore_project_id', projectId).order('number').then(need)
+
+function requirementText(project, items, titleOf, ricefw) {
+  const lines = [
+    `Requirement from the Explore phase (fit-to-standard, SAP PM) of "${project.title}"${project.client_name ? ' for ' + project.client_name : ''}${project.legacy_system ? ', replacing ' + project.legacy_system : ''}. Decided as Add${ricefw ? ' (' + (RICEFW_LABEL[ricefw] || ricefw) + ')' : ''}: it needs something on top of SAP standard.`,
+  ]
+  for (const it of items) {
+    const a = it.ai || {}
+    lines.push('', `${titleOf(it.object_id)} — ${it.label}`)
+    if (it.today) lines.push('How it works today: ' + it.today)
+    if (it.requirement) lines.push('Requirement: ' + it.requirement)
+    if (a.standard) lines.push('Closest SAP standard: ' + a.standard)
+    if (a.comment) lines.push('Assessment in Explore: ' + a.comment)
+    if (a.impossible_reason) lines.push('Why standard does not fit: ' + a.impossible_reason)
+    if (it.decision_note) lines.push('Decision note: ' + it.decision_note)
+  }
+  lines.push('', 'Help me make this requirement complete for a functional specification.')
+  return lines.join('\n')
+}
+
+export async function startChange(project, items, titleOf, ricefw) {
+  const row = await supabase.from('wani_changes').insert({
+    title: items.length === 1 ? items[0].label : `${titleOf(items[0].object_id)}: ${items.length} requirements`,
+    module: 'PM', ricefw: ricefw || null, explore_project_id: project.id, explore_item_ids: items.map(i => i.id),
+    requirement: { conversation: [{ role: 'user', text: requirementText(project, items, titleOf, ricefw) }] },
+    // The standard check already run in Explore carries over to the "Standard & design" step.
+    ...(items.length === 1 && items[0].ai?.check?.coverage ? { standard: { coverage: items[0].ai.check.coverage, design: items[0].ai.check.design || undefined, decision: 'custom', decision_note: items[0].decision_note || '' } } : {}),
+  }).select('id,number,title,step,ricefw,explore_item_ids,updated_at').single().then(need)
+  return row
+}
+export const linkToChange = (change, itemIds) => supabase.from('wani_changes').update({ explore_item_ids: [...new Set([...(change.explore_item_ids || []), ...itemIds])] }).eq('id', change.id).select('id,number,title,step,ricefw,explore_item_ids,updated_at').single().then(need)
+export const unlinkFromChange = (change, itemId) => supabase.from('wani_changes').update({ explore_item_ids: (change.explore_item_ids || []).filter(x => x !== itemId) }).eq('id', change.id).select('id,number,title,step,ricefw,explore_item_ids,updated_at').single().then(need)

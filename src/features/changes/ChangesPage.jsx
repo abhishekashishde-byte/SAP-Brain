@@ -80,6 +80,16 @@ function RequirementStep({ ch, session, save, setError }) {
       await save({ requirement: { ...ch.requirement, conversation: [...next, { role: 'wani', text: answer }] } })
     } catch (e) { setError(e.message) } finally { setBusy('') }
   }
+  // A change started from Explore arrives with the requirement as the first message: Wani answers it right away.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || ch.example || conv.length !== 1 || conv[0].role !== 'user') return
+    started.current = true
+    setBusy('ask'); setError('')
+    callChanges(session, { action: 'ask', conversation: [], message: conv[0].text })
+      .then(({ answer }) => save({ requirement: { ...ch.requirement, conversation: [...conv, { role: 'wani', text: answer }] } }))
+      .catch(e => setError(e.message)).finally(() => setBusy(''))
+  }, [])
   const summarise = async () => {
     setBusy('summary'); setError('')
     try {
@@ -309,6 +319,13 @@ function ChangeView({ initial, session, onBack, onUpdated, onCopy }) {
   // Phones: keep the open step visible in the scrolling step bar.
   const stepsNav = useRef(null)
   useEffect(() => { stepsNav.current?.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab])
+  // Changes started from an Explore project (WRICEF) link back to it.
+  const [explore, setExplore] = useState(null)
+  useEffect(() => {
+    if (ch.example) return
+    supabase.from('wani_changes').select('ricefw,explore_item_ids,explore_projects(id,title,client_name)').eq('id', ch.id).maybeSingle()
+      .then(({ data }) => { if (data?.explore_projects) setExplore({ ...data.explore_projects, ricefw: data.ricefw, n: (data.explore_item_ids || []).length }) })
+  }, [ch.id])
   const props = { ch, session, save, setError }
   const reached = s => STEPS.findIndex(x => x.id === s.id) <= Math.max(0, STEPS.findIndex(x => x.id === (ch.step === 'done' ? 'tests' : ch.step)))
   return <>
@@ -320,6 +337,7 @@ function ChangeView({ initial, session, onBack, onUpdated, onCopy }) {
       <input className="ch-meta" value={ch.ticket_ref || ''} onChange={e => save({ ticket_ref: e.target.value }, { debounce: true })} placeholder="Ticket / CR no." aria-label="Customer ticket" />
       {!ch.example && <span className="fd-dim ch-saved" aria-live="polite">{saving ? 'Saving…' : 'Saved'}</span>}
     </div>
+    {explore && <p className="ch-explore">From Explore: <a href={'/explore?module=pm&project=' + explore.id + '&tab=build'}>{explore.client_name ? explore.client_name + ' · ' : ''}{explore.title}</a>{explore.ricefw ? ' · ' + explore.ricefw : ''} · {explore.n} {explore.n === 1 ? 'entry' : 'entries'}</p>}
     {ch.example && <div className="ch-example">
       <p>Example with generic data — a finished change from requirement to test document. Open each step; the FS and the test document download as Word. Edits here are not saved.</p>
       <button className="fd-btn fd-primary" onClick={() => onCopy?.(chRef.current)}>Make my own copy</button>

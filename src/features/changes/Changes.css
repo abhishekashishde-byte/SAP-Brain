@@ -85,3 +85,4 @@
   .ch-msg{max-width:100%}
   .ch-table{display:block;overflow-x:auto}
 }
+.ch-explore{margin:-6px 0 14px;font-size:13px;color:var(--muted)}.ch-explore a{color:var(--text);text-decoration:underline;text-underline-offset:3px}

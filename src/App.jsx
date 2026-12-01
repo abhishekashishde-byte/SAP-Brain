@@ -5,6 +5,7 @@ import { WaniLogo, WaniWordmark } from './pages/Login.jsx'
 import Brain from './pages/Brain.jsx'
 const DiscoveryWorkshop = lazy(() => import('./features/discovery/DiscoveryWorkshop.jsx'))
 const ImplementationHub = lazy(() => import('./features/implementation/ImplementationHub.jsx'))
+const ExplorePage = lazy(() => import('./features/explore/ExplorePage.jsx'))
 const CodeStudio = lazy(() => import('./features/code/CodeStudio.jsx'))
 const FindingsPage = lazy(() => import('./features/findings/FindingsPage.jsx'))
 const ChangesPage = lazy(() => import('./features/changes/ChangesPage.jsx'))
@@ -218,6 +219,8 @@ export default function App() {
                   ? <Suspense fallback={<div role="status" style={{background:'#000',color:'#a1a1aa',minHeight:'100dvh',display:'grid',placeItems:'center',fontFamily:'Inter,sans-serif'}}>Loading…</div>}><FindingsPage session={session}/></Suspense>
                   : window.location.pathname.startsWith('/code')
                   ? <Suspense fallback={<div role="status" style={{background:'#000',color:'#a1a1aa',minHeight:'100dvh',display:'grid',placeItems:'center',fontFamily:'Inter,sans-serif'}}>Loading…</div>}><CodeStudio session={session}/></Suspense>
+                  : window.location.pathname.startsWith('/explore')
+                  ? <Suspense fallback={<div role="status" style={{background:'#0b0c0f',color:'#a3a8b1',minHeight:'100dvh',display:'grid',placeItems:'center',fontFamily:'Inter,sans-serif'}}>Loading…</div>}><ExplorePage session={session}/></Suspense>
                   : window.location.pathname.startsWith('/implementation')
                   ? <Suspense fallback={<div role="status" style={{background:'#0d0d0d',color:'#a3a8b1',minHeight:'100dvh',display:'grid',placeItems:'center',fontFamily:'Inter,sans-serif'}}>Loading…</div>}><ImplementationHub session={session}/></Suspense>
                   : window.location.pathname.startsWith('/discovery')
@@ -225,7 +228,7 @@ export default function App() {
                   : <>
                   <Brain session={session}/>
                 </>}
-                {adminAvailable && !window.location.pathname.startsWith('/discovery') && !window.location.pathname.startsWith('/implementation') && !window.location.pathname.startsWith('/code') && !window.location.pathname.startsWith('/findings') && !window.location.pathname.startsWith('/changes') && (
+                {adminAvailable && !window.location.pathname.startsWith('/discovery') && !window.location.pathname.startsWith('/implementation') && !window.location.pathname.startsWith('/explore') && !window.location.pathname.startsWith('/code') && !window.location.pathname.startsWith('/findings') && !window.location.pathname.startsWith('/changes') && (
                   <button
                     onClick={() => setAdminView(true)}
                     title="Open Wani admin dashboard"

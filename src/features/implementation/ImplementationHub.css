@@ -49,3 +49,6 @@
 @media(max-width:900px){.ih-modules{grid-template-columns:repeat(2,minmax(0,1fr))}.ih-roadmap ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.ih{padding:0 14px 60px}.ih-hero{padding:28px 0 18px}.ih-modules{grid-template-columns:1fr}.ih-module{min-height:0}.ih-phase-head{flex-direction:column}.ih-recent li a{grid-template-columns:1fr auto}.ih-recent-meta{display:none}.ih-roadmap ol{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.ih-module-live{transition:none}}
+.ih-explore{margin-top:16px}
+.ih-explore-actions{margin-top:16px}
+.ih-roadmap ol{grid-template-columns:repeat(4,minmax(0,1fr))}
