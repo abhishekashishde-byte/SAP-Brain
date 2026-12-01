@@ -219,8 +219,6 @@ export default async function handler(req,res) {
     // Wani goes through the stored data object by object (one call per SAP area, in parallel)
     // and writes up what was captured; the solution is NOT part of this document.
     const de=payload.language==='de'||(!payload.language&&w.client_language==='de')
-    const tx=await db.from('discovery_transcripts').select('meeting_title,meeting_date,created_at').eq('workshop_id',w.id)
-    const meetings=tx.error?[]:(tx.data||[]).map(x=>({meeting:x.meeting_title,date:x.meeting_date||String(x.created_at||'').slice(0,10)}))
     const sessions=Array.isArray(payload.sessions)?payload.sessions.slice(0,30).map(x=>({date:String(x.date||'').slice(0,20),title:String(x.title||'').slice(0,160)})):[]
     const str=(v,n)=>String(v??'').slice(0,n)
     const objectInfo={}
@@ -250,7 +248,8 @@ export default async function handler(req,res) {
      requests:rel(context.requests,set),parking:context.parking.filter(x=>set.has(x.context_id)),catalogLookup:labels}}
     const rules='Write in '+(de?'native, professional German (Sie-Form, business register), using the official German SAP terminology (e.g. Equipment, Technischer Platz, Instandhaltungsauftrag, Arbeitsplatz, Meldung)':'clear, professional English')+'. '+
      'You write part of a PRELIMINARY BUSINESS BLUEPRINT for an '+MOD+' project, from the Prepare/discovery phase, for '+(audience==='client'?'the customer':'the internal project team')+'. '+
-     'It reiterates what was captured in Wani during the discovery workshops as short, readable text — not an essay: say the essential, use bullet points for lists of facts. '+
+     'It reiterates what was discussed in the discovery workshop(s) as short, readable text — not an essay: say the essential, use bullet points for lists of facts. '+
+     'Write as the consultant\'s own document: NEVER mention transcripts, recordings, meetings, follow-ups, report corrections, uploads, Wani, the tool, AI or how the information was collected — refer only to "the discovery workshop(s)". Do not refer to answers, notes, entries or records either (not "the answer recorded is", "the note is incomplete") — state the fact, or for open points the plain question to clarify. '+
      'Use ONLY the captured data supplied. Never invent facts, names, numbers, dates, systems or decisions. Item IDs in entries resolve with catalogLookup (field labels, question texts). '+
      'HOW TO READ THE DATA: it records the customer\'s CURRENT situation in the legacy system'+(w.legacy_system?' ('+String(w.legacy_system).slice(0,60)+')':'')+'. Fields with mark "needed" are used today; "clarify" means still open. Field notes, question answers, "legacy_today" and notes describe today\'s situation. '+
      'NEVER use the tool\'s status words or describe marks: do not write "marked as", "needed", "not needed", "valid", "not valid", "in scope", "status" or similar — just state the facts in plain business language (e.g. "Purchase requisitions are created in the legacy system for spare parts."). Do not list what is NOT used. Do not mention gaps, development needs or RICEFW. '+
@@ -262,14 +261,14 @@ export default async function handler(req,res) {
      '"requirements":["requirements or expectations the customer stated, if any"],"open_points":["what is still to be clarified, if any"]}]}. '+
      'Never repeat the same fact in today_text and today_points. Leave a list empty when nothing applies. Objects with very little data get one or two lines — do not pad.'
     const overallSystem=rules+' Return {"business_process":"short name of the business process(es) covered, as a business person would title it (e.g. \\"Corrective and preventive maintenance\\" / \\"Instandhaltungsabwicklung und Wartung\\"), from the areas and objects actually discussed — never the workshop title",'+
-     '"introduction":"2-4 sentences: purpose of this preliminary blueprint and what it is based on (workshops, dates)",'+
+     '"introduction":"2-3 sentences: purpose of this preliminary blueprint, the customer and the workshop date(s); that it records the current situation and no target solution",'+
      '"executive_summary":"4-6 sentences: scope covered, the most important findings, what is still open",'+
      '"project_identification":{"project_sponsor":"","program_manager":"","project_manager_customer":"","project_manager_sap":"","service_partner":"","project_manager_service_partner":""} (names only where the captured stakeholders clearly hold that role, else empty),'+
      '"current_situation":"3-5 sentences, high level only: the legacy landscape, the organisation and the general way of working. Do NOT go into individual objects, fields or processes — those are described in their own sections later; never repeat them here",'+
      '"processes":[{"process":"process / background job name","summary":"1-2 sentences: how it runs today (frequency, responsible) as captured"}] (only the processes/jobs in processEntries — all of them apply today),'+
      '"next_steps":["what the next phase must pick up, with a few words why (processesToClarify are still open)"]}'
     const overallInput={workshop:context.workshop,stakeholders:context.stakeholders,drivers:context.drivers,sizing:context.sizing,sourceSystems:context.sourceSystems,
-     processEntries:bpProcesses,processesToClarify:bpProcessesOpen,processLookup:processLabels,sessions,
+     processEntries:bpProcesses,processesToClarify:bpProcessesOpen,processLookup:processLabels,workshopDates:sessions.map(x=>x.date).filter(Boolean),
      areaNotes:bpEntries.filter(e=>areaTitles[e.object_id]||e.object_id==='workshop'),
      counts:{objects:touched.size,interfaces:context.interfaces.length,formsReports:context.formsReports.length,openTodos:(todos||[]).filter(x=>!x.done).length},
      areas:Object.keys(byArea).map(a=>areaTitles[a]||a)}
@@ -284,7 +283,7 @@ export default async function handler(req,res) {
      return {id:a,title:areaTitles[a]||a,summary:r.area_summary||'',objects:objs,failed:!!r.error}
     })
     const tables={stakeholders:context.stakeholders,drivers:context.drivers,sizing:context.sizing,requests:context.requests,parking:context.parking,
-     interfaces:context.interfaces,formsReports:context.formsReports,todos:todos||[],sourceSystems:context.sourceSystems,sessions,meetings}
+     interfaces:context.interfaces,formsReports:context.formsReports,todos:todos||[],sourceSystems:context.sourceSystems}
     return respond(res,200,{blueprint:{...overall,areas},tables,model:MODEL})
    }
    if(action==='status_report'){

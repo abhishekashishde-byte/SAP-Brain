@@ -128,15 +128,27 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   const lang = language === 'de' ? 'de' : 'en'
   const t = T[lang]
 
+  // ---------- layout estimate (for the page numbers in the table of contents) ----------
+  // Every block records its approximate height in twips; headings also record level and title.
+  const EST = new WeakMap()
+  const tag = (o, h, head) => { EST.set(o, { h, head }); return o }
+  const CHAR = globalThis.__bpChar ?? 0.46 // average Arial character width as a share of the font size
+  const nLines = (text, width, size) => String(text ?? '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length * size * 10 * CHAR / Math.max(width, 500))), 0)
+  const lh = size => size * 10 * (globalThis.__bpLine ?? 1.12)
+  const estH = c => EST.get(c)?.h ?? lh(20)
+
   // ---------- building blocks ----------
   const run = (text, o = {}) => new TextRun({ text: s(text), font: FONT, size: 20, ...o })
-  const para = (text, o = {}) => new Paragraph({ spacing: { after: 120, line: 276 }, ...o, children: [run(text, o.run)] })
+  const para = (text, o = {}) => {
+    const size = o.run?.size || 20, sp = o.spacing, after = sp ? (sp.after || 0) : 120, factor = sp && !sp.line ? 1 : 1.15
+    return tag(new Paragraph({ spacing: { after: 120, line: 276 }, ...o, children: [run(text, o.run)] }), (sp?.before || 0) + nLines(text, CONTENT, size) * lh(size) * factor + after)
+  }
   const paras = text => s(text) ? s(text).split(/\n{2,}|\n/).filter(Boolean).map(x => para(x)) : [para(t.notDiscussed, { run: { italics: true, color: '7F7F7F' } })]
-  const bullet = text => new Paragraph({ bullet: { level: 0 }, spacing: { after: 60 }, children: [run(text)] })
+  const bullet = text => tag(new Paragraph({ bullet: { level: 0 }, spacing: { after: 60 }, children: [run(text)] }), nLines(text, CONTENT - 720, 20) * lh(20) + 60)
   const bullets = list => (list || []).filter(x => s(x)).length ? list.filter(x => s(x)).map(bullet) : [para(t.none, { run: { italics: true, color: '7F7F7F' } })]
-  const h1 = text => new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, spacing: { after: 200 }, children: [new TextRun({ text, font: FONT, bold: true, size: 40, color: GOLD })] })
-  const h2 = text => new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 280, after: 100 }, children: [new TextRun({ text, font: FONT, size: 26, color: SLATE })] })
-  const h3 = text => new Paragraph({ heading: HeadingLevel.HEADING_3, spacing: { before: 200, after: 80 }, children: [new TextRun({ text, font: FONT, bold: true, size: 21, color: SLATE })] })
+  const h1 = text => tag(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, spacing: { after: 200 }, children: [new TextRun({ text, font: FONT, bold: true, size: 40, color: GOLD })] }), lh(40) + 200, { level: 1, title: text, pageBreak: true })
+  const h2 = text => tag(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, keepLines: true, spacing: { before: 280, after: 120 }, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'BFBFBF', space: 2 } }, children: [new TextRun({ text, font: FONT, bold: true, size: 26, color: '1F2A44' })] }), 280 + nLines(text, CONTENT, 26 * 1.08) * lh(26) + 120 + 60, { level: 2, title: text, keep: true })
+  const h3 = text => tag(new Paragraph({ heading: HeadingLevel.HEADING_3, keepNext: true, keepLines: true, spacing: { before: 200, after: 80 }, children: [new TextRun({ text, font: FONT, bold: true, size: 21, color: SLATE })] }), 200 + nLines(text, CONTENT, 21) * lh(21) + 80, { level: 3, keep: true })
   const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
   const thin = { style: BorderStyle.SINGLE, size: 4, color: LINE }
   const cell = (children, o = {}) => new TableCell({
@@ -144,29 +156,30 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     children: (Array.isArray(children) ? children : [children]).map(c => typeof c === 'string' || c == null ? new Paragraph({ children: [run(c, { size: 18 })] }) : c),
   })
   // Grey bar with a bold label (and a small hint), then the content — the blueprint "box".
-  const box = (label, hint, content) => new Table({
+  const box = (label, hint, content) => tag(new Table({
     width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [CONTENT],
     borders: { top: thin, bottom: thin, left: none, right: none, insideHorizontal: thin, insideVertical: none },
     rows: [
       new TableRow({ children: [cell([new Paragraph({ children: [run(label, { bold: true, size: 20 })] }), ...(hint ? [new Paragraph({ children: [run(hint, { size: 16, color: '404040' })] })] : [])], { shading: { type: ShadingType.CLEAR, fill: 'D9D9D9', color: 'auto' } })] }),
       new TableRow({ children: [cell(content, { shading: { type: ShadingType.CLEAR, fill: 'F2F2F2', color: 'auto' } })] }),
     ],
-  })
+  }), 140 + lh(20) + (hint ? lh(16) : 0) + 140 + (Array.isArray(content) ? content : [content]).reduce((a, c) => a + estH(c), 0))
   // Label | value rows without a header (label cells grey).
   const kv = rows => {
     const cols = dxa([1.6, 5], 2)
-    return new Table({
+    const h = rows.reduce((a, [k, v]) => a + 140 + Math.max(nLines(k, cols[0] - 220, 17) * lh(17), nLines(s(v), cols[1] - 220, 18) * lh(18)), 0)
+    return tag(new Table({
       width: { size: CONTENT, type: WidthType.DXA }, columnWidths: cols, layout: TableLayoutType.FIXED,
       borders: { top: thin, bottom: thin, left: thin, right: thin, insideHorizontal: thin, insideVertical: thin },
       rows: rows.map(([k, v]) => new TableRow({ cantSplit: true, children: [
         cell([new Paragraph({ children: [run(k, { bold: true, size: 17 })] })], { width: { size: cols[0], type: WidthType.DXA }, shading: { type: ShadingType.CLEAR, fill: LIGHT, color: 'auto' } }),
         cell(s(v), { width: { size: cols[1], type: WidthType.DXA } }),
       ] })),
-    })
+    }), h)
   }
   // Solution parts stay empty in this preliminary document: a few blank lines to write in later.
   const blank = () => [new Paragraph({ children: [] }), new Paragraph({ children: [] }), new Paragraph({ children: [] })]
-  const gap = () => new Paragraph({ spacing: { after: 160 }, children: [] })
+  const gap = () => tag(new Paragraph({ spacing: { after: 160 }, children: [] }), lh(20) + 160)
   // Register table: header row grey, body rows thin lines.
   const CONTENT = 9525 // A4 width minus margins, in twips
   const dxa = (widths, n) => { const ws = widths || Array(n).fill(1); const total = ws.reduce((a, b) => a + b, 0); return ws.map(x => Math.floor(x / total * CONTENT)) }
@@ -174,14 +187,16 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     if (!rows.length) return para(t.none, { run: { italics: true, color: '7F7F7F' } })
     const cols = dxa(widths, head.length)
     const w = i => ({ size: cols[i], type: WidthType.DXA })
-    return new Table({
+    const rowH = (cells, size) => 140 + Math.max(...cells.map((v, i) => nLines(s(v), cols[i] - 220, size) * lh(size)))
+    const h = rowH(head, 17) + rows.reduce((a, r) => a + rowH(r, 18), 0)
+    return tag(new Table({
       width: { size: CONTENT, type: WidthType.DXA }, columnWidths: cols, layout: TableLayoutType.FIXED,
       borders: { top: thin, bottom: thin, left: thin, right: thin, insideHorizontal: thin, insideVertical: thin },
       rows: [
         new TableRow({ tableHeader: true, children: head.map((h, i) => cell([new Paragraph({ children: [run(h, { bold: true, size: 17 })] })], { width: w(i), shading: { type: ShadingType.CLEAR, fill: GREY, color: 'auto' } })) }),
         ...rows.map(r => new TableRow({ cantSplit: true, children: r.map((v, i) => cell(s(v), { width: w(i) })) })),
       ],
-    })
+    }), h)
   }
 
   // ---------- cover ----------
@@ -234,9 +249,6 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     new Paragraph({ spacing: { before: 900 }, children: [] }),
     infoTable,
     new Paragraph({ children: [new PageBreak()] }),
-    new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: t.toc, font: FONT, bold: true, size: 36, color: GOLD })] }),
-    new TableOfContents(t.toc, { hyperlink: true, headingStyleRange: '1-2' }),
-    para(t.tocHint, { spacing: { before: 200 }, run: { size: 16, italics: true, color: '7F7F7F' } }),
   ]
 
   // ---------- 1 Introduction ----------
@@ -302,6 +314,32 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
     ...((tables.parking || []).length ? [h2(t.parking), ...bullets(tables.parking.map(x => x.text))] : []),
   ]
 
+  // ---------- table of contents with calculated page numbers ----------
+  // Pages are estimated from the layout above (A4, fixed margins); Word recalculates them
+  // exactly when it updates the field, but viewers that never update fields still show numbers.
+  const body = [...intro, ...current, ...areas, ...processes, ...registers, ...closing]
+  const BODY = 16838 - 1134 - 1134
+  const heads = []
+  let page = 0, y = 0
+  const tagged = body.filter(c => EST.get(c))
+  const KEEP = globalThis.__bpKeep ?? 0
+  for (let i = 0; i < tagged.length; i++) {
+    const c = tagged[i], e = EST.get(c)
+    if (e.head?.pageBreak && y > 0) { page++; y = 0 }
+    if (!(c instanceof Table) && e.h < BODY / 4 && y + e.h > BODY) { page++; y = 0 } // short blocks move to the next page whole
+    else if (e.head?.keep && y > 0 && y + e.h + Math.min(EST.get(tagged[i + 1] || c)?.h || 0, KEEP) > BODY) { page++; y = 0 } // headings stay with the start of what follows
+    if (e.head && e.head.level <= 2) heads.push({ title: e.head.title, level: e.head.level, rel: page })
+    y += e.h
+    while (y > BODY) { page++; y -= BODY }
+  }
+  const tocLine = h => (h.level === 1 ? 120 + 40 : 20) + nLines(h.title, 9025 - (h.level - 1) * 240 - 600, 20) * lh(20)
+  const tocPages = Math.max(1, Math.ceil((lh(36) + 200 + heads.reduce((a, h) => a + tocLine(h), 0)) / BODY))
+  const firstBodyPage = 2 + tocPages // page 1 cover, then the contents
+  const toc = [
+    new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: t.toc, font: FONT, bold: true, size: 36, color: GOLD })] }),
+    new TableOfContents(t.toc, { hyperlink: true, headingStyleRange: '1-2', cachedEntries: heads.map(h => ({ title: h.title, level: h.level, page: firstBodyPage + h.rel })) }),
+  ]
+
   const footer = new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [
     new TextRun({ text: `${t.title} – ${processName}   ·   ${t.page} `, font: FONT, size: 16, color: '7F7F7F' }),
     new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 16, color: '7F7F7F' }),
@@ -317,19 +355,21 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
       default: { document: { run: { font: FONT, size: 20 } } },
       paragraphStyles: [
         { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, bold: true, size: 40, color: GOLD }, paragraph: { spacing: { after: 200 } } },
-        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 26, color: SLATE }, paragraph: { spacing: { before: 280, after: 100 } } },
+        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, bold: true, size: 26, color: '1F2A44' }, paragraph: { spacing: { before: 280, after: 100 } } },
+        { id: 'TOC1', name: 'toc 1', basedOn: 'Normal', next: 'Normal', run: { font: FONT, bold: true, size: 20 }, paragraph: { spacing: { before: 120, after: 40 } } },
+        { id: 'TOC2', name: 'toc 2', basedOn: 'Normal', next: 'Normal', run: { font: FONT, size: 20 }, paragraph: { indent: { left: 240 }, spacing: { after: 20 } } },
         { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, bold: true, size: 21, color: SLATE }, paragraph: { spacing: { before: 200, after: 80 } } },
       ],
     },
     sections: [
       { properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1247, right: 1134 } }, titlePage: true },
         headers: { default: header }, footers: { default: footer },
-        children: [...cover, ...intro, ...current, ...areas, ...processes, ...registers, ...closing] },
+        children: [...cover, ...toc, ...body] },
     ],
   })
   const blob = await Packer.toBlob(doc)
   const name = `Business_Blueprint_${fileBase(workshop.client_name)}_${fileBase(processName)}${lang === 'de' ? '_DE' : ''}.docx`
-  if (typeof document === 'undefined') return { blob, name } // tests
+  if (typeof document === 'undefined') return { blob, name, toc: heads.map(h => ({ title: h.title, page: firstBodyPage + h.rel })) } // tests
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a'); a.href = url; a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1500)
