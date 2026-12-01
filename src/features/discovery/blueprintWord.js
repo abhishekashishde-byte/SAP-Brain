@@ -10,12 +10,13 @@ const FONT = 'Arial'
 const T = {
   en: {
     title: 'BUSINESS BLUEPRINT', scenario: 'SCENARIO (BUSINESS AREA)', process: 'BUSINESS PROCESS',
+    coverTitle: 'Business Blueprint', coverKicker: 'Preliminary · Prepare phase', scenarioLabel: 'Scenario (business area)',
     projectId: 'Project Identification', projectName: 'Project Name', projectNumber: 'CPI/Project Number', projectType: 'Project Type',
     projectTypeHint: '(Business Consulting, Implementation, Upgrade, Internal, other)', implementation: 'Implementation',
     customerName: 'Customer Name', customerNumber: 'Customer Number', startFinish: 'Planned Start/Finish',
     sponsor: 'Project Sponsor', programManager: 'Program Manager', pmCustomer: 'Project Manager (Customer)',
     pmSap: 'Project Manager (SAP)', partner: 'SAP Service Partner(s)', pmPartner: 'Project Manager (Service Partner)',
-    docInfo: 'Document Information', version: 'Version', date: 'Date', author: 'Author', status: 'Status', draft: 'Preliminary – based on the discovery workshops (Prepare phase)',
+    docInfo: 'Document Information', version: 'Version', date: 'Date', author: 'Author', status: 'Status', draft: 'Preliminary, from the discovery workshops',
     audience: { client: 'Customer version', internal: 'Internal version' }, legacy: 'Legacy system',
     toc: 'TABLE OF CONTENTS', tocHint: 'Right-click the table of contents and choose "Update Field" if page numbers are missing.',
     intro: 'Introduction', introSub: 'Introduction', exec: 'Management / Executive Summary', refs: 'Reference Documents', howTo: 'How to Read this Document',
@@ -60,12 +61,13 @@ const T = {
   },
   de: {
     title: 'BUSINESS BLUEPRINT', scenario: 'SZENARIO (GESCHÄFTSBEREICH)', process: 'GESCHÄFTSPROZESS',
+    coverTitle: 'Business Blueprint', coverKicker: 'Vorläufig · Prepare-Phase', scenarioLabel: 'Szenario (Geschäftsbereich)',
     projectId: 'Projektidentifikation', projectName: 'Projektname', projectNumber: 'CPI/Projektnummer', projectType: 'Projektart',
     projectTypeHint: '(Business Consulting, Implementierung, Upgrade, Intern, Sonstiges)', implementation: 'Implementierung',
     customerName: 'Kundenname', customerNumber: 'Kundennummer', startFinish: 'Geplanter Start/Ende',
     sponsor: 'Projektsponsor', programManager: 'Programmmanager', pmCustomer: 'Projektleiter (Kunde)',
     pmSap: 'Projektleiter (SAP)', partner: 'SAP-Servicepartner', pmPartner: 'Projektleiter (Servicepartner)',
-    docInfo: 'Dokumentinformationen', version: 'Version', date: 'Datum', author: 'Autor', status: 'Status', draft: 'Vorläufig – auf Basis der Discovery-Workshops (Prepare-Phase)',
+    docInfo: 'Dokumentinformationen', version: 'Version', date: 'Datum', author: 'Autor', status: 'Status', draft: 'Vorläufig, aus den Discovery-Workshops',
     audience: { client: 'Kundenversion', internal: 'Interne Version' }, legacy: 'Altsystem',
     toc: 'INHALTSVERZEICHNIS', tocHint: 'Falls Seitenzahlen fehlen: Rechtsklick auf das Inhaltsverzeichnis → "Felder aktualisieren".',
     intro: 'Einleitung', introSub: 'Einleitung', exec: 'Management Summary', refs: 'Referenzdokumente', howTo: 'Aufbau dieses Dokuments',
@@ -186,37 +188,61 @@ export async function downloadBlueprint({ workshop, blueprint: bp, tables = {}, 
   const pid = bp.project_identification || {}
   const scenario = moduleLabel || ''
   const processName = s(workshop.title) || scenario
-  const idLabel = (text, hint) => cell([new Paragraph({ children: [run(text, { bold: true, size: 17 })] }), ...(hint ? [new Paragraph({ children: [run(hint, { bold: true, size: 12 })] })] : [])], { shading: { type: ShadingType.CLEAR, fill: GREY, color: 'auto' } })
-  const idValue = v => cell(s(v))
-  const navyBorder = { style: BorderStyle.SINGLE, size: 12, color: NAVY }
+  // Modern cover: dark title band with a gold accent, customer, a clean two-column project list, document info.
+  const hair = { style: BorderStyle.SINGLE, size: 4, color: 'D9D9D9' }
+  const noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none }
+  const labelRun = text => new Paragraph({ children: [run(text, { size: 16, color: '7F7F7F' })] })
+  const valueRun = v => new Paragraph({ children: [run(s(v) || '–', { size: 21, bold: !!s(v), color: s(v) ? '1F2A44' : 'BFBFBF' })] })
+  const band = new Table({
+    width: { size: CONTENT, type: WidthType.DXA }, columnWidths: [CONTENT], layout: TableLayoutType.FIXED,
+    borders: { ...noB, bottom: { style: BorderStyle.SINGLE, size: 36, color: GOLD } },
+    rows: [new TableRow({ children: [new TableCell({
+      shading: { type: ShadingType.CLEAR, fill: '1F2A44', color: 'auto' }, margins: { top: 560, bottom: 560, left: 480, right: 480 },
+      children: [
+        new Paragraph({ spacing: { after: 240 }, children: [run(t.coverKicker, { size: 18, color: GOLD, bold: true })] }),
+        new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: t.coverTitle, font: FONT, bold: true, size: 64, color: 'FFFFFF' })] }),
+        new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: processName, font: FONT, size: 30, color: 'FFFFFF' })] }),
+        new Paragraph({ children: [new TextRun({ text: `${t.scenarioLabel}: ${scenario}`, font: FONT, size: 20, color: 'C9D1E0' })] }),
+      ],
+    })] })],
+  })
+  // Project identification as label/value pairs, two per row.
+  const pairs = [
+    [t.projectName, workshop.project_name], [t.projectNumber, ''],
+    [t.projectType, t.implementation], [t.startFinish, ''],
+    [t.customerNumber, ''], [t.legacy, workshop.legacy_system],
+    [t.sponsor, pid.project_sponsor], [t.programManager, pid.program_manager],
+    [t.pmCustomer, pid.project_manager_customer], [t.pmSap, pid.project_manager_sap],
+    [t.partner, pid.service_partner], [t.pmPartner, pid.project_manager_service_partner],
+  ]
+  const half = dxa([1, 1], 2)
   const idTable = new Table({
-    width: { size: CONTENT, type: WidthType.DXA }, columnWidths: dxa([43, 25, 28], 3), layout: TableLayoutType.FIXED,
-    borders: { top: navyBorder, bottom: navyBorder, left: navyBorder, right: navyBorder, insideHorizontal: { style: BorderStyle.SINGLE, size: 6, color: '7F7F7F' }, insideVertical: { style: BorderStyle.SINGLE, size: 6, color: '7F7F7F' } },
-    rows: [
-      new TableRow({ children: [cell([new Paragraph({ children: [run(t.projectId, { bold: true, smallCaps: true, size: 24, color: 'FFFFFF' })] })], { columnSpan: 3, shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' }, margins: { top: 140, bottom: 140, left: 110, right: 110 } })] }),
-      new TableRow({ children: [idLabel(t.projectName), idLabel(t.projectNumber), idLabel(t.projectType, t.projectTypeHint)] }),
-      new TableRow({ children: [idValue(workshop.project_name), idValue(''), idValue(t.implementation)] }),
-      new TableRow({ children: [idLabel(t.customerName), idLabel(t.customerNumber), idLabel(t.startFinish)] }),
-      new TableRow({ children: [idValue(workshop.client_name), idValue(''), idValue('')] }),
-      new TableRow({ children: [idLabel(t.sponsor), idLabel(t.programManager), idLabel(t.pmCustomer)] }),
-      new TableRow({ children: [idValue(pid.project_sponsor), idValue(pid.program_manager), idValue(pid.project_manager_customer)] }),
-      new TableRow({ children: [idLabel(t.pmSap), idLabel(t.partner), idLabel(t.pmPartner)] }),
-      new TableRow({ children: [idValue(pid.project_manager_sap), idValue(pid.service_partner), idValue(pid.project_manager_service_partner)] }),
-    ],
+    width: { size: CONTENT, type: WidthType.DXA }, columnWidths: half, layout: TableLayoutType.FIXED,
+    borders: { ...noB, insideHorizontal: hair, bottom: hair },
+    rows: Array.from({ length: Math.ceil(pairs.length / 2) }, (_, r) => new TableRow({ cantSplit: true, children: [0, 1].map(c => {
+      const [label, value] = pairs[r * 2 + c] || ['', '']
+      return new TableCell({ width: { size: half[c], type: WidthType.DXA }, margins: { top: 110, bottom: 110, left: c ? 240 : 0, right: 120 },
+        children: label ? [labelRun(label), valueRun(value)] : [new Paragraph({ children: [] })] })
+    }) })),
   })
   const today = new Date()
-  const infoTable = grid([t.version, t.date, t.author, t.status], [['0.1', fmtDate(today, lang), s(workshop.consultant_name), t.draft + ' · ' + t.audience[audience]]], [1, 1.4, 2, 4])
+  const info = [[t.version, '0.1'], [t.date, fmtDate(today, lang)], [t.author, s(workshop.consultant_name)], [t.status, `${t.draft} · ${t.audience[audience]}`]]
+  const infoCols = dxa([0.8, 1.1, 1.8, 3.6], 4)
+  const infoTable = new Table({
+    width: { size: CONTENT, type: WidthType.DXA }, columnWidths: infoCols, layout: TableLayoutType.FIXED,
+    borders: { ...noB, top: { style: BorderStyle.SINGLE, size: 8, color: '1F2A44' } },
+    rows: [new TableRow({ children: info.map(([l, v], i) => new TableCell({ width: { size: infoCols[i], type: WidthType.DXA }, margins: { top: 120, bottom: 60, left: i ? 160 : 0, right: 80 },
+      children: [labelRun(l), new Paragraph({ children: [run(v, { size: 18, color: '1F2A44' })] })] })) })],
+  })
 
   const cover = [
-    new Paragraph({ border: { top: { style: BorderStyle.SINGLE, size: 36, color: GOLD, space: 1 } }, spacing: { after: 600 }, children: [] }),
-    new Paragraph({ spacing: { after: 600 }, children: [new TextRun({ text: t.title, font: 'Arial Black', bold: true, size: 64, color: GOLD })] }),
-    new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: `${t.scenario}: ${scenario.toUpperCase()}`, font: FONT, bold: true, size: 32, color: GOLD })] }),
-    new Paragraph({ spacing: { after: 700 }, children: [new TextRun({ text: `${t.process}: ${processName.toUpperCase()}`, font: FONT, bold: true, size: 32, color: GOLD })] }),
+    band,
+    new Paragraph({ spacing: { before: 560, after: 40 }, children: [run(t.customerName, { size: 16, color: '7F7F7F' })] }),
+    new Paragraph({ spacing: { after: 480 }, children: [new TextRun({ text: s(workshop.client_name), font: FONT, bold: true, size: 40, color: '1F2A44' })] }),
+    new Paragraph({ spacing: { after: 120 }, children: [run(t.projectId, { bold: true, size: 20, color: GOLD })] }),
     idTable,
-    gap(),
-    new Paragraph({ spacing: { before: 200, after: 80 }, children: [run(t.docInfo, { bold: true, size: 18, color: SLATE })] }),
+    new Paragraph({ spacing: { before: 1400 }, children: [] }),
     infoTable,
-    ...(workshop.legacy_system ? [para(`${t.legacy}: ${s(workshop.legacy_system)}`, { spacing: { before: 120 }, run: { size: 18, color: '595959' } })] : []),
     new Paragraph({ children: [new PageBreak()] }),
     new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: t.toc, font: FONT, bold: true, size: 36, color: GOLD })] }),
     new TableOfContents(t.toc, { hyperlink: true, headingStyleRange: '1-2' }),
