@@ -67,7 +67,7 @@ function fitRow(row, widths, min = 1) {
     const n = text.split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length * bold / Math.max(4, w * 1.2))), 0)
     if (!c.isMerged) lines = Math.max(lines, n)
   })
-  row.height = Math.max(18, lines * 14.5 + 5)
+  row.height = Math.min(400, Math.max(18, lines * 14.5 + 5))
 }
 
 function sheet(wb, name, widths, opts = {}) {
@@ -123,7 +123,6 @@ function dataRow(ws, values, o = {}) {
     c.border = border
     if (o.fill?.[i]) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill[i] } }
   }
-  if (o.outline) r.outlineLevel = o.outline
   fitRow(r, ws.__widths)
   return r
 }
@@ -135,7 +134,7 @@ function textBlock(ws, text, o = {}) {
   c.font = { name: 'Arial', size: 10, ...(o.font || {}) }; c.alignment = { vertical: 'top', wrapText: true }
   const total = ws.__widths.reduce((a, b) => a + b, 0)
   const lines = s(text).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / (total * 1.05))), 0)
-  r.height = Math.max(16, lines * 14.5 + 4)
+  r.height = Math.min(400, Math.max(16, lines * 14.5 + 4))
   return r
 }
 
@@ -190,7 +189,6 @@ export async function buildWorkbook({ workshop, workbook, tables, moduleLabel, l
     const ws = sheet(wb, t.findings, [24, 50, 38, 38], { freeze: 5, footer })
     titleRow(ws, t.findings, [workshop.client_name, moduleLabel].filter(Boolean).join(' – '))
     header(ws, [t.topic, t.today, t.requirement, t.toClarify])
-    ws.properties.outlineProperties = { summaryBelow: false }
     for (const a of areas) {
       band(ws, a.title, SLATE, 'FFFFFFFF', 12)
       if (a.failed) { textBlock(ws, t.failed, { font: { italic: true, color: { argb: MUTED } } }); continue }
@@ -200,8 +198,8 @@ export async function buildWorkbook({ workshop, workbook, tables, moduleLabel, l
         r.getCell(2).font = { name: 'Arial', size: 10, italic: true, color: { argb: MUTED } }
         for (let i = 1; i <= 4; i++) { r.getCell(i).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BAND } }; r.getCell(i).alignment = { vertical: 'top', wrapText: true }; r.getCell(i).border = { top: thin, bottom: thin } }
         const total = 50 + 38 + 38
-        r.height = Math.max(20, Math.ceil(s(o.summary).length / (total * 1.05)) * 14.5 + 6, Math.ceil(s(o.title).length / 25) * 15 + 6)
-        for (const tp of o.topics || []) dataRow(ws, [tp.topic, tp.today, tp.requirement, tp.to_clarify], { bold: [1], fill: { 2: TODAY }, outline: 1 })
+        r.height = Math.min(400, Math.max(20, Math.ceil(s(o.summary).length / (total * 1.05)) * 14.5 + 6, Math.ceil(s(o.title).length / 25) * 15 + 6))
+        for (const tp of o.topics || []) dataRow(ws, [tp.topic, tp.today, tp.requirement, tp.to_clarify], { bold: [1], fill: { 2: TODAY } })
       }
     }
   }
@@ -274,6 +272,12 @@ export async function buildWorkbook({ workshop, workbook, tables, moduleLabel, l
     for (const x of raid) dataRow(ws, [x.kind, x.text, x.probability, x.impact, x.mitigation, x.status])
   }
 
+  // Text from notes can carry control characters that are not allowed in XML; Excel then
+  // "repairs" the file by throwing away the sheet's content. Strip them everywhere.
+  const bad = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+  wb.eachSheet(ws => ws.eachRow({ includeEmpty: false }, r => r.eachCell({ includeEmpty: false }, c => {
+    if (typeof c.value === 'string') c.value = c.value.replace(bad, '').slice(0, 32000)
+  })))
   return wb
 }
 
