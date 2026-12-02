@@ -99,11 +99,14 @@ function Projects({ session }) {
       {rows?.length > 0 && (
         <ul className="ex-list">
           {rows.map(p => (
-            <li key={p.id}><a href={url({ project: p.id })}>
+            <li key={p.id} className="ex-list-row"><a href={url({ project: p.id })}>
               <span className="ex-list-name">{p.client_name || p.title}</span>
               <span className="ex-list-meta">{p.title}{p.source_workshop_ids?.length ? ' · from Prepare' : ''}</span>
               <span className="ex-list-date">{fmt(p.updated_at)}</span>
-            </a></li>
+            </a><button className="ex-list-del" aria-label={'Delete ' + (p.client_name || p.title)} onClick={async () => {
+              if (!confirm(`Delete the Explore project "${p.title}"${p.client_name ? ' (' + p.client_name + ')' : ''} with all its decisions, open points and transcripts? The Prepare workshop is not affected.`)) return
+              try { await deleteProject(p.id); setRows(r => r.filter(x => x.id !== p.id)) } catch (e) { setError(e.message) }
+            }}>Delete</button></li>
           ))}
         </ul>
       )}
@@ -238,9 +241,13 @@ function Project({ id, session }) {
 function ProjectHead({ project, onSaved }) {
   const [title, setTitle] = useState(project.title)
   const save = async () => { if (title.trim() && title !== project.title) onSaved(await updateProject(project.id, { title: title.trim() })) }
+  const remove = async () => {
+    if (!confirm(`Delete this Explore project with all its decisions, open points and transcripts? The Prepare workshop is not affected.`)) return
+    await deleteProject(project.id); location.href = url()
+  }
   return (
     <div className="ex-head">
-      <input className="ex-title" value={title} onChange={e => setTitle(e.target.value)} onBlur={save} aria-label="Project title" />
+      <div className="ex-head-row"><input className="ex-title" value={title} onChange={e => setTitle(e.target.value)} onBlur={save} aria-label="Project title" /><button className="ex-link ex-quietlink" onClick={remove}>Delete project</button></div>
       <p className="ex-meta">{[project.client_name, project.legacy_system && 'from ' + project.legacy_system, project.language === 'de' ? 'Deutsch' : null].filter(Boolean).join(' · ')}</p>
     </div>
   )
