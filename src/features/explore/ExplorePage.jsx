@@ -29,6 +29,20 @@ const attention = it => {
   return !!(a.impossible || a.confidence === 'low' || a.category === 'add' || a.category === 'abstain')
 }
 const decided = it => !!it.decision && (!['add', 'abstain'].includes(it.decision) || !!(it.decision_note || '').trim())
+// What an undecided entry needs from the consultant — shown on the row itself.
+const signal = it => {
+  if (decided(it)) return null
+  const a = it.ai || {}
+  if (a.impossible) return 'bad'
+  if (it.origin === 'standard') return 'new'
+  if (!it.ai_at) return null
+  if (a.confidence === 'low') return 'unsure'
+  if (a.category === 'add') return 'ext'
+  if (a.category === 'abstain') return 'drop'
+  return null
+}
+const SIGNAL = { bad: "Can't map to standard", new: 'New from SAP standard', unsure: 'Unsure — needs information', ext: 'Extension needed', drop: 'Maybe not in SAP' }
+const tone = k => k === 'bad' ? 'bad' : k === 'new' ? 'new' : k ? 'warn' : ''
 
 export default function ExplorePage({ session }) {
   const params = new URLSearchParams(location.search)
@@ -264,20 +278,25 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
 
   // One pass per object: what SAP standard needs here (even if unused today), alignment of
   // every captured entry, then the full standard check for the critical ones.
+  const [step, setStep] = useState({})
+  const [lastRun, setLastRun] = useState({})
   async function align(o, again = false) {
     setBusy(b => ({ ...b, [o.id]: true })); setError('')
+    const say = text => setStep(x => ({ ...x, [o.id]: text }))
+    const run = { added: [], aligned: 0, checked: 0 }
     try {
       const prev = objRef.current.find(r => r.object_id === o.id)
       let objectAi = { ...(prev?.ai || {}) }
       let list = itemsRef.current.filter(i => i.object_id === o.id)
       const saveObj = async () => { const row = await saveObject({ project_id: project.id, object_id: o.id, ai: objectAi, ai_at: new Date().toISOString(), apps: prev?.apps || {} }); setObjects(r => [...r.filter(x => x.object_id !== o.id), row]) }
       if (!objectAi.scope_at || again) {
+        say('1/3 · Finding what SAP standard needs for ' + o.title + ' — also what the legacy system does not have')
         const topics = o.id === PROCESS_OBJECT ? PM_PROCESSES.processes.map(p => p.title) : [...(o.fields || []).map(f => f.label), ...(o.questions || []).map(q => q.text)]
         const out = await api(session, { action: 'scope', language: lang, legacySystem: project.legacy_system, object: { id: o.id, title: o.title, plain: o.plain, area: areaTitle(o), tcodes: o.tcodes, topics }, items: list.filter(i => i.origin !== 'standard').map(i => ({ label: i.label, today: i.today })) })
         const known = new Set(list.map(i => i.label.trim().toLowerCase()))
         const now = new Date().toISOString()
         const added = await Promise.all(out.items.filter(x => !known.has(x.label.trim().toLowerCase())).map((x, k) => addItem({ project_id: project.id, object_id: o.id, origin: 'standard', kind: 'standard', label: x.label, ai: x.ai, ai_at: now, sort: 50000 + k })))
-        if (added.length) { setItems(all => [...all, ...added]); list = [...list, ...added] }
+        if (added.length) { setItems(all => [...all, ...added]); list = [...list, ...added]; run.added = added.map(x => x.label) }
         objectAi.scope_at = now
         await saveObj()
       }
@@ -285,28 +304,36 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
       const done = list.filter(i => i.origin === 'standard')
       for (let i = 0; i < toAlign.length; i += 30) {
         const chunk = toAlign.slice(i, i + 30)
+        say(`2/3 · Comparing ${toAlign.length} ${toAlign.length === 1 ? 'entry' : 'entries'} from Prepare with SAP standard`)
         const out = await api(session, { action: 'align', language: lang, legacySystem: project.legacy_system, object: { id: o.id, title: o.title, plain: o.plain, area: areaTitle(o), tcodes: o.tcodes }, items: chunk.map(x => ({ id: x.id, kind: x.kind, label: x.label, today: x.today, requirement: x.requirement })) })
         if (out.object?.standard) objectAi = { ...objectAi, ...out.object }
         const now = new Date().toISOString()
         const saved = await Promise.all(out.items.filter(r => !r.missing).map(r => { const { id, ...ai } = r; return updateItem(id, { ai, ai_at: now }) }))
         const m = Object.fromEntries(saved.map(s => [s.id, s]))
         setItems(all => all.map(x => m[x.id] || x))
-        done.push(...saved)
+        done.push(...saved); run.aligned += saved.length
       }
       if (toAlign.length) await saveObj()
       const critical = done.filter(x => !x.ai?.check && (x.ai?.category === 'add' || x.ai?.impossible || x.ai?.confidence === 'low'))
+      if (critical.length) say(`3/3 · Full standard check (SAP Help, Fiori apps library) for ${critical.length} critical ${critical.length === 1 ? 'entry' : 'entries'}`)
       for (let k = 0; k < critical.length; k += 2) await Promise.all(critical.slice(k, k + 2).map(check))
+      run.checked = critical.length
+      setLastRun(x => ({ ...x, [o.id]: run }))
     } catch (e) { setError(o.title + ': ' + e.message) }
-    finally { setBusy(b => ({ ...b, [o.id]: false })) }
+    finally { setBusy(b => ({ ...b, [o.id]: false })); say('') }
   }
-  const pending = objects.filter(o => !objRows.find(r => r.object_id === o.id)?.ai?.scope_at || items.some(i => i.object_id === o.id && !i.ai_at))
-  const alignAll = async () => { for (let i = 0; i < pending.length; i += 3) await Promise.all(pending.slice(i, i + 3).map(o => align(o))) }
-  const anyBusy = Object.values(busy).some(Boolean)
+  const checked = o => !!objRows.find(r => r.object_id === o.id)?.ai?.scope_at
 
   const stat = o => {
-    const its = items.filter(i => i.object_id === o.id)
-    return { n: its.length, d: its.filter(decided).length, bad: its.some(i => i.ai?.impossible && !decided(i)), blk: points.some(p => p.object_id === o.id && p.blocking && p.status !== 'resolved') }
+    const its = items.filter(i => i.object_id === o.id), sig = its.map(signal)
+    const blk = points.filter(p => p.object_id === o.id && p.blocking && p.status !== 'resolved').length
+    return { n: its.length, d: its.filter(decided).length, bad: sig.filter(x => x === 'bad').length + blk, warn: sig.filter(x => ['unsure', 'ext', 'drop'].includes(x)).length, fresh: sig.filter(x => x === 'new').length, checked: checked(o) }
   }
+  const Badges = ({ s }) => <>
+    {s.bad > 0 && <b className="ex-badge t-bad" title="Can't map to standard / blocking">{s.bad}</b>}
+    {s.warn > 0 && <b className="ex-badge t-warn" title="Needs attention">{s.warn}</b>}
+    {s.fresh > 0 && <b className="ex-badge t-new" title="New from SAP standard">{s.fresh}</b>}
+  </>
   const pick = id => { setSel(id); setPicker(false); if (phone) window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const list = (
     <div className="ex-objlist">
@@ -316,7 +343,7 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
           {os.map(o => { const s = stat(o); return (
             <button key={o.id} className={'ex-obj' + (o.id === obj.id ? ' is-on' : '') + (discussed.has(o.id) ? '' : ' is-quiet')} onClick={() => pick(o.id)} aria-current={o.id === obj.id ? 'true' : undefined}>
               <span className="ex-obj-t">{o.title}</span>
-              <span className="ex-obj-m">{busy[o.id] ? <span className="ex-spin" aria-label="checking" /> : <>{(s.bad || s.blk) && <i className="ex-dotbad" aria-label="needs attention" />}{s.n ? <Ring d={s.d} n={s.n} /> : null}</>}</span>
+              <span className="ex-obj-m">{busy[o.id] ? <span className="ex-spin" aria-label="checking" /> : <><Badges s={s} />{s.checked ? (s.n ? <Ring d={s.d} n={s.n} /> : null) : <small className="ex-unchecked">not checked</small>}</>}</span>
             </button>) })}
         </div>
       })}
@@ -330,20 +357,17 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
         <button className="ex-link" onClick={() => setTp(true)}>{(data.transcripts || []).length ? 'Open' : 'Add a transcript'}</button>
       </div>
       {tp && <Suspense fallback={null}><ExploreTranscripts data={data} lang={lang} session={session} setData={setData} onClose={() => setTp(false)} /></Suspense>}
-      {pending.length > 0 && <div className="ex-banner">
-        <p><strong>{pending.length} of {objects.length} PM objects</strong> not checked against SAP standard yet. The check also lists what SAP needs even where the legacy system has nothing.</p>
-        <button className="ex-btn ex-primary" disabled={anyBusy} onClick={alignAll}>{anyBusy ? 'Checking…' : 'Check all'}</button>
-      </div>}
+      {!objects.some(checked) && <p className="ex-howto">Go object by object: <b>check it against SAP standard</b>, look at what is marked, then decide each entry.</p>}
       <div className="ex-split">
         {!phone && <aside className="ex-side" aria-label="PM objects">{list}</aside>}
         <section className="ex-main" aria-label={obj.title}>
           {phone && <button className="ex-objbtn" onClick={() => setPicker(true)} aria-haspopup="dialog">
-            <span><small>{areaTitle(obj)}</small>{obj.title}</span><span className="ex-objbtn-r">{stat(obj).n ? <Ring d={stat(obj).d} n={stat(obj).n} /> : null}<i aria-hidden="true">▾</i></span>
+            <span><small>{areaTitle(obj)}</small>{obj.title}</span><span className="ex-objbtn-r"><Badges s={stat(obj)} />{stat(obj).n ? <Ring d={stat(obj).d} n={stat(obj).n} /> : null}<i aria-hidden="true">▾</i></span>
           </button>}
           {picker && <div className="ex-sheet" role="dialog" aria-label="Choose a PM object" onClick={e => e.target === e.currentTarget && setPicker(false)}>
             <div className="ex-sheet-body"><div className="ex-sheet-head"><strong>PM objects</strong><button className="ex-link" onClick={() => setPicker(false)}>Close</button></div>{list}</div>
           </div>}
-          <ObjectView key={obj.id} obj={obj} t={t} lang={lang} data={data} discussed={discussed.has(obj.id)} busy={!!busy[obj.id]} checking={checking} onAlign={again => align(obj, again)} onCheck={check} setItems={setItems} setPoints={setPoints} setObjects={setObjects} session={session} />
+          <ObjectView key={obj.id} obj={obj} t={t} lang={lang} data={data} discussed={discussed.has(obj.id)} busy={!!busy[obj.id]} step={step[obj.id]} lastRun={lastRun[obj.id]} onDismissRun={() => setLastRun(x => ({ ...x, [obj.id]: null }))} checking={checking} onAlign={again => align(obj, again)} onCheck={check} setItems={setItems} setPoints={setPoints} setObjects={setObjects} session={session} />
           {error && <p className="ex-error" role="alert">{error}</p>}
         </section>
       </div>
@@ -356,7 +380,7 @@ function Ring({ d, n }) {
   return <span className="ex-ring" title={`${d} of ${n} decided`}><svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r={r} className="ex-ring-bg" /><circle cx="9" cy="9" r={r} className="ex-ring-fg" strokeDasharray={`${p * c} ${c}`} transform="rotate(-90 9 9)" /></svg><span>{d}/{n}</span></span>
 }
 
-function ObjectView({ obj, t, lang, data, discussed, busy, checking, onAlign, onCheck, setItems, setPoints, setObjects, session }) {
+function ObjectView({ obj, t, lang, data, discussed, busy, step, lastRun, onDismissRun, checking, onAlign, onCheck, setItems, setPoints, setObjects, session }) {
   const { project, items, objects: objRows, points } = data
   const row = objRows.find(r => r.object_id === obj.id)
   const objAi = row?.ai || {}
@@ -364,8 +388,11 @@ function ObjectView({ obj, t, lang, data, discussed, busy, checking, onAlign, on
   const [view, setView] = useState('todo')
   const [open, setOpen] = useState(null)
   const todo = mine.filter(i => !decided(i)), doneList = mine.filter(decided)
-  const rank = i => (i.ai?.impossible ? 0 : attention(i) ? 1 : i.ai_at ? 2 : 3)
-  const shown = (view === 'todo' ? todo : doneList).slice().sort((a, b) => rank(a) - rank(b) || a.sort - b.sort)
+  const order = { bad: 0, unsure: 1, ext: 2, drop: 3, new: 4 }
+  const rank = i => order[signal(i)] ?? (i.ai_at ? 5 : 6)
+  const groups = { bad: mine.filter(i => signal(i) === 'bad'), warn: mine.filter(i => ['unsure', 'ext', 'drop'].includes(signal(i))), new: mine.filter(i => signal(i) === 'new'), fit: todo.filter(i => i.ai_at && !signal(i)) }
+  const pool = view === 'done' ? doneList : view === 'todo' ? todo : groups[view] || todo
+  const shown = pool.slice().sort((a, b) => rank(a) - rank(b) || a.sort - b.sort)
   const blockers = points.filter(p => p.object_id === obj.id && p.blocking && p.status !== 'resolved')
   return (
     <div className="ex-object">
@@ -374,18 +401,30 @@ function ObjectView({ obj, t, lang, data, discussed, busy, checking, onAlign, on
           <h2>{obj.title}</h2>
           <p className="ex-object-sub">{objAi.standard || obj.plain}</p>
         </div>
-        <button className="ex-btn" disabled={busy} onClick={() => onAlign(!!objAi.scope_at)}>{busy ? 'Checking…' : objAi.scope_at ? 'Check again' : 'Check against SAP standard'}</button>
+        <button className={'ex-btn' + (objAi.scope_at ? '' : ' ex-primary')} disabled={busy} onClick={() => onAlign(!!objAi.scope_at)}>{busy ? 'Checking…' : objAi.scope_at ? 'Check again' : 'Check against SAP standard'}</button>
       </header>
       {objAi.summary && <p className="ex-object-sum">{objAi.summary}</p>}
-      {busy && <p className="ex-note"><span className="ex-spin" /> Checking {obj.title} against SAP standard — this takes a moment.</p>}
+      {busy && <div className="ex-running"><span className="ex-spin" /><div><strong>Wani is checking {obj.title}</strong><p>{step || 'Starting…'}</p></div></div>}
+      {!busy && lastRun && <div className="ex-ran">
+        <div><strong>Check finished</strong>
+          <p>{lastRun.added.length ? <>Added <b>{lastRun.added.length} new {lastRun.added.length === 1 ? 'entry' : 'entries'} from SAP standard</b> ({lastRun.added.join(', ')}). </> : 'No new entries from SAP standard. '}
+            {lastRun.aligned ? `Compared ${lastRun.aligned} ${lastRun.aligned === 1 ? 'entry' : 'entries'} from Prepare. ` : ''}{lastRun.checked ? `Full standard check on ${lastRun.checked}.` : ''}</p></div>
+        <button className="ex-link ex-quietlink" onClick={onDismissRun}>OK</button>
+      </div>}
       {!busy && !objAi.scope_at && <p className="ex-note">{discussed ? 'Not checked yet.' : 'Not discussed in Prepare — SAP still needs it set up.'} The check lists what SAP needs here and gives Wani's view on each entry.</p>}
       {blockers.length > 0 && <div className="ex-blockers"><strong>Blocked by</strong>{blockers.map(p => <p key={p.id}>{p.text}</p>)}</div>}
 
+      {objAi.scope_at && (groups.bad.length + groups.warn.length + groups.new.length > 0) && <div className="ex-flags" role="group" aria-label="What needs your attention">
+        {groups.bad.length > 0 && <button className={'t-bad' + (view === 'bad' ? ' is-on' : '')} onClick={() => setView(view === 'bad' ? 'todo' : 'bad')}><b>{groups.bad.length}</b> can't map to standard</button>}
+        {groups.warn.length > 0 && <button className={'t-warn' + (view === 'warn' ? ' is-on' : '')} onClick={() => setView(view === 'warn' ? 'todo' : 'warn')}><b>{groups.warn.length}</b> need attention</button>}
+        {groups.new.length > 0 && <button className={'t-new' + (view === 'new' ? ' is-on' : '')} onClick={() => setView(view === 'new' ? 'todo' : 'new')}><b>{groups.new.length}</b> new from SAP standard</button>}
+        {groups.fit.length > 0 && <button className={'t-fit' + (view === 'fit' ? ' is-on' : '')} onClick={() => setView(view === 'fit' ? 'todo' : 'fit')}><b>{groups.fit.length}</b> fit standard</button>}
+      </div>}
       {mine.length > 0 && <div className="ex-switch" role="tablist" aria-label="Entries">
-        <button role="tab" aria-selected={view === 'todo'} onClick={() => setView('todo')}>To review <span>{todo.length}</span></button>
+        <button role="tab" aria-selected={!['done'].includes(view)} onClick={() => setView('todo')}>To review <span>{todo.length}</span></button>
         <button role="tab" aria-selected={view === 'done'} onClick={() => setView('done')}>Decided <span>{doneList.length}</span></button>
       </div>}
-      {mine.length > 0 && shown.length === 0 && <p className="ex-empty">{view === 'todo' ? 'Everything here is decided.' : 'Nothing decided yet.'}</p>}
+      {mine.length > 0 && shown.length === 0 && <p className="ex-empty">{view === 'done' ? 'Nothing decided yet.' : 'Everything here is decided.'}</p>}
       <ul className="ex-entries">
         {shown.map(it => <Entry key={it.id} it={it} t={t} open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} project={project} points={points} change={(data.changes || []).find(c => (c.explore_item_ids || []).includes(it.id))} checking={!!checking[it.id]} onCheck={() => onCheck(it)} setItems={setItems} setPoints={setPoints} />)}
       </ul>
@@ -408,16 +447,16 @@ function Entry({ it, t, open, onToggle, project, points, change, checking, onChe
   const raise = async () => { const row = await addPoint({ project_id: project.id, object_id: it.object_id, item_id: it.id, text: a.open_question, origin: 'ai' }); setPoints(p => [...p, row]) }
   const remove = async () => { if (confirm('Remove this entry?')) { await deleteItem(it.id); setItems(all => all.filter(x => x.id !== it.id)) } }
   const sub = it.origin === 'standard' ? (a.why || 'Needed in SAP') : it.today || it.requirement || ''
-  const flag = a.impossible ? 'bad' : attention(it) && !isDecided ? 'warn' : ''
+  const sig = signal(it)
   return (
-    <li className={'ex-entry' + (open ? ' is-open' : '') + (flag ? ' f-' + flag : '') + (isDecided ? ' is-done c-' + it.decision : '')}>
+    <li className={'ex-entry' + (open ? ' is-open' : '') + (sig ? ' t-' + tone(sig) : '') + (isDecided ? ' is-done c-' + it.decision : '')}>
       <button className="ex-entry-row" onClick={onToggle} aria-expanded={open}>
         <span className="ex-entry-text">
-          <span className="ex-entry-label">{it.label}{it.origin === 'standard' && <em className="ex-new">new in SAP</em>}</span>
+          {sig && <span className={'ex-flag t-' + tone(sig)}>{SIGNAL[sig]}</span>}
+          <span className="ex-entry-label">{it.label}</span>
           {!open && sub && <span className="ex-entry-sub">{sub}</span>}
         </span>
         <span className="ex-entry-state">
-          {a.impossible && !isDecided && <span className="ex-state-bad">Can't map</span>}
           {isDecided ? <span className={'ex-pill c-' + it.decision}>{t.cat[it.decision]}</span>
             : it.ai_at ? <span className={'ex-pill is-sugg c-' + a.category}>{t.cat[a.category]}?</span> : null}
           <i className="ex-chev" aria-hidden="true" />
