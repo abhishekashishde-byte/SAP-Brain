@@ -11,7 +11,7 @@
 // All decisions are model judgement; there are no keyword rules here.
 
 const SMALL_MODEL = process.env.WANI_SMALL_MODEL || 'claude-haiku-5-5'
-const SMALL_FALLBACK = 'claude-haiku-4-5'
+const SMALL_FALLBACK = 'claude-sonnet-5-5'
 
 export const HISTORY_BUDGET_CHARS = Number(process.env.WANI_HISTORY_BUDGET || 110_000)
 const PER_MESSAGE_MAX = 45_000

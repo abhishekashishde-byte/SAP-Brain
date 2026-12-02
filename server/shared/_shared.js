@@ -189,7 +189,7 @@ export async function callClaude(systemPrompt, messages) {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: process.env.WANI_SMALL_MODEL || 'claude-haiku-5-5',
       max_tokens: 2048,
       system: systemPrompt,
       messages,

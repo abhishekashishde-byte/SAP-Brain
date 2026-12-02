@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireApprovedUser, requireJsonBody, sendAuthError } from '../shared/_auth.js'
 
 const MODEL = process.env.WANI_FINDINGS_MODEL || process.env.WANI_ANSWER_MODEL || 'claude-sonnet-5-5'
-const FALLBACK_MODEL = 'claude-sonnet-4-5'
+const FALLBACK_MODEL = process.env.WANI_FALLBACK_MODEL || 'claude-opus-5-5'
 const STATUSES = new Set(['solved', 'root_cause_found', 'open'])
 const str = (v, n) => String(v ?? '').slice(0, n)
 

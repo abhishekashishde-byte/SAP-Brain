@@ -5,7 +5,7 @@
 import { requireApprovedUser, requireJsonBody, sendAuthError } from '../shared/_auth.js'
 
 const MODEL = process.env.WANI_CODE_MODEL || process.env.WANI_ANSWER_MODEL || 'claude-sonnet-5-5'
-const FALLBACK_MODEL = 'claude-sonnet-4-5'
+const FALLBACK_MODEL = process.env.WANI_FALLBACK_MODEL || 'claude-opus-5-5'
 const REPAIR_MODEL = process.env.WANI_SMALL_MODEL || 'claude-haiku-5-5'
 const MAX_CODE = 450_000 // ~10,000 lines
 // Line numbers let answers point to the exact place ("lines 212–230").

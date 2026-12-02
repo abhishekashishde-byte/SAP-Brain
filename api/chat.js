@@ -31,10 +31,14 @@ import { fetchRelevantFindings, findingLabel } from '../server/findings/findings
 // Override with WANI_ANSWER_MODEL (e.g. back to ANSWER_MODEL) without a code change.
 const ANSWER_MODEL = process.env.WANI_ANSWER_MODEL || 'claude-sonnet-5-5'
 const REWRITE_MODEL = process.env.WANI_REWRITE_MODEL || 'claude-haiku-5-5'
+// Used only if the answer model rejects a request (retired model, unsupported option).
+const FALLBACK_ANSWER_MODEL = process.env.WANI_FALLBACK_MODEL || 'claude-opus-5-5'
 // USD per million tokens: input, 5-minute cache write, cache read, output.
 const CLAUDE_PRICES = {
   'claude-sonnet-5-5': { input: 2, cacheWrite: 2.5, cacheRead: 0.2, output: 10 },
   'claude-sonnet-4-5': { input: 3, cacheWrite: 3.75, cacheRead: 0.3, output: 15 },
+  'claude-haiku-5-5': { input: 1, cacheWrite: 1.25, cacheRead: 0.1, output: 5 },
+  'claude-opus-5-5': { input: 5, cacheWrite: 6.25, cacheRead: 0.5, output: 25 },
 }
 
 // ── APPROVED SOURCE DOMAINS ───────────────────────────────────────────────────
@@ -1259,7 +1263,14 @@ async function streamClaude(model, systemPrompt, messages, onChunk, maxTokens = 
     // Anthropic tool_choice `any` guarantees at least one tool call. Because web_search
     // is the only tool in this request, this guarantees a real verification search on
     // turns Wani explicitly classified as needing live verification.
-    if (opts.forceWebSearch) body.tool_choice = { type: 'any' }
+    // Current models reject a forced tool_choice ("any"/"tool"); ask for the search in
+    // the request itself instead and leave the choice on auto.
+    if (opts.forceWebSearch) {
+      const last = msgs[msgs.length - 1]
+      const ask = '\n\n(Verify this with web_search before you answer.)'
+      if (typeof last?.content === 'string') last.content += ask
+      else if (Array.isArray(last?.content)) last.content = [...last.content, { type: 'text', text: ask.trim() }]
+    }
   }
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -1274,9 +1285,9 @@ async function streamClaude(model, systemPrompt, messages, onChunk, maxTokens = 
     const errText = await res.text()
     // Safety net for the model upgrade: if the newer model rejects the request (bad request,
     // unknown model, permission), answer with Sonnet 4.5 instead of failing — and log it.
-    if (model !== 'claude-sonnet-4-5' && [400, 403, 404].includes(res.status) && !opts._fallback) {
-      console.error(`[MODEL_FALLBACK] ${model} → claude-sonnet-4-5: ${res.status} ${errText.slice(0, 200)}`)
-      const fallback = await streamClaude('claude-sonnet-4-5', systemPrompt, messages, onChunk, maxTokens, { ...opts, _fallback: true })
+    if (model !== FALLBACK_ANSWER_MODEL && [400, 403, 404].includes(res.status) && !opts._fallback) {
+      console.error(`[MODEL_FALLBACK] ${model} → ${FALLBACK_ANSWER_MODEL}: ${res.status} ${errText.slice(0, 200)}`)
+      const fallback = await streamClaude(FALLBACK_ANSWER_MODEL, systemPrompt, messages, onChunk, maxTokens, { ...opts, _fallback: true })
       return { ...fallback, fallbackFrom: model }
     }
     throw new Error(`Claude ${res.status}: ${errText.slice(0, 100)}`)
@@ -1337,7 +1348,7 @@ async function streamClaude(model, systemPrompt, messages, onChunk, maxTokens = 
   // output $15/MTok. Only ordinary input + output are ever non-zero today.
   // Per-model pricing (USD per million tokens); unknown models fall back to Sonnet 4.5 prices
   // so cost is over- rather than under-estimated.
-  const price = CLAUDE_PRICES[model] || CLAUDE_PRICES['claude-sonnet-4-5']
+  const price = CLAUDE_PRICES[model] || CLAUDE_PRICES['claude-sonnet-5-5']
   const estimatedCostUsd =
     (inputTokens * price.input + cacheCreationTokens * price.cacheWrite + cacheReadTokens * price.cacheRead + outputTokens * price.output) / 1_000_000
   const usage = { inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens, estimatedCostUsd }
