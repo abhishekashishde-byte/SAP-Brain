@@ -78,7 +78,7 @@ export async function prepareWorkshops(ownerId) {
 const plain = v => v == null ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? Object.values(v).filter(x => typeof x === 'string' || typeof x === 'number').join(', ') : String(v)
 const filled = v => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
 
-export async function importFromPrepare(workshop, project, language) {
+async function collectFromPrepare(workshop, project, language) {
   const t = TXT[language] || TXT.en
   // All sessions of the same engagement, oldest first; later sessions win for the same entry.
   let sessions = [workshop]
@@ -139,12 +139,41 @@ export async function importFromPrepare(workshop, project, language) {
   for (const x of requests.filter(x => (x.status || 'open') === 'open' && once(x.item))) points.push({ object_id: byId[x.related_id] ? x.related_id : null, text: x.item + (x.note ? ' — ' + x.note : ''), due_date: x.due_date || null, origin: 'prepare', source_ref: 'request::' + x.id })
   for (const x of parking.filter(x => x.status !== 'dropped' && once(x.text))) points.push({ object_id: byId[x.context_id] ? x.context_id : null, text: x.text, origin: 'prepare', source_ref: 'parking::' + x.id })
 
-  const insertedItems = []
-  for (let i = 0; i < items.length; i += 200) insertedItems.push(...await supabase.from('explore_items').insert(items.slice(i, i + 200)).select('*').then(need))
-  const rows = points.map(p => ({ ...p, project_id: project.id }))
-  for (let i = 0; i < rows.length; i += 200) await supabase.from('explore_open_points').insert(rows.slice(i, i + 200)).then(need)
+  return { items, points: points.map(p => ({ ...p, project_id: project.id })), ids }
+}
+
+const insertAll = async (table, rows) => { const out = []; for (let i = 0; i < rows.length; i += 200) out.push(...await supabase.from(table).insert(rows.slice(i, i + 200)).select('*').then(need)); return out }
+
+export async function importFromPrepare(workshop, project, language) {
+  const { items, points, ids } = await collectFromPrepare(workshop, project, language)
+  const inserted = await insertAll('explore_items', items)
+  await insertAll('explore_open_points', points)
   await updateProject(project.id, { source_workshop_ids: ids })
-  return { items: insertedItems.length, points: rows.length }
+  return { items: inserted.length, points: points.length }
+}
+
+// Reads the Prepare workshop again: new entries come in, changed ones are updated and
+// checked again by Wani (their decision stays, marked as based on the old text). Entries
+// removed in Prepare stay, so no decision is lost silently.
+export async function refreshFromPrepare(project, current, language) {
+  const first = await supabase.from('discovery_workshops').select('id,engagement_id').in('id', project.source_workshop_ids || []).limit(1).then(need)
+  if (!first.length) throw Error('The Prepare workshop of this project no longer exists.')
+  const { items, points, ids } = await collectFromPrepare(first[0], project, language)
+  const byRef = new Map(current.items.filter(i => i.source_ref).map(i => [i.source_ref, i]))
+  const fresh = [], changed = []
+  let sort = Math.max(0, ...current.items.filter(i => i.origin === 'prepare').map(i => i.sort || 0)) + 1
+  for (const x of items) {
+    const old = byRef.get(x.source_ref)
+    if (!old) { fresh.push({ ...x, sort: sort++ }); continue }
+    if ((old.label || '') !== (x.label || '') || (old.today || '') !== (x.today || '') || (old.requirement || '') !== (x.requirement || '')) changed.push({ old, x })
+  }
+  const added = await insertAll('explore_items', fresh)
+  const updated = []
+  for (const { old, x } of changed) updated.push(await updateItem(old.id, { label: x.label, today: x.today || null, requirement: x.requirement || null, ai: old.decision ? { changed_after_decision: true } : null, ai_at: null }))
+  const knownPts = new Set(current.points.map(p => p.source_ref).filter(Boolean))
+  const newPts = await insertAll('explore_open_points', points.filter(p => !p.source_ref || !knownPts.has(p.source_ref)))
+  await updateProject(project.id, { source_workshop_ids: ids })
+  return { added, updated, points: newPts }
 }
 
 // ---- WRICEF: "Add" entries are built as changes in the Changes section, linked to the project.

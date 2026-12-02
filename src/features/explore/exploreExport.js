@@ -3,8 +3,9 @@
 // only the narrative text (summary, key points, area summaries) is written by Wani.
 import { TXT, CATEGORIES, CROSS_TOPICS, RICEFW_LABEL, objectsFor } from './exploreData.js'
 
+import { decided, needsDecision } from './exploreRules.js'
+
 const s = v => String(v ?? '').trim()
-const decided = it => !!it.decision && (!['add', 'abstain'].includes(it.decision) || !!s(it.decision_note))
 const STEP = { requirement: 'Requirement', standard: 'Standard & design', fs: 'Functional spec', code: 'Code check', tests: 'Tests', done: 'Done' }
 
 const L = {
@@ -40,7 +41,8 @@ export function buildModel(data, language, audience) {
   const t = L[lang], tx = TXT[lang]
   const internal = audience === 'internal'
   const { areas, objects } = objectsFor(lang)
-  const { project, items, points, cross, objects: objRows } = data
+  const { project, points, cross, objects: objRows } = data
+  const items = data.items.filter(needsDecision) // plain facts from Prepare are context, not decisions
   const changes = data.changes || []
   const obj = id => objects.find(o => o.id === id)
   const areaOf = id => areas.find(a => a.id === obj(id)?.area)?.title || ''
