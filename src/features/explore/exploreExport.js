@@ -40,7 +40,7 @@ export function buildModel(data, language, audience) {
   const lang = language === 'de' ? 'de' : 'en'
   const t = L[lang], tx = TXT[lang]
   const internal = audience === 'internal'
-  const { areas, objects } = objectsFor(lang)
+  const { areas, objects } = objectsFor(lang, data.objects)
   const { project, points, cross, objects: objRows } = data
   const items = data.items.filter(needsDecision) // plain facts from Prepare are context, not decisions
   const changes = data.changes || []

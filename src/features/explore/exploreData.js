@@ -20,25 +20,30 @@ export const TXT = {
     catHint: { adopt: 'SAP standard as delivered', adapt: 'Standard with configuration or a changed way of working', add: 'Extension on top of standard (development, extensibility, add-on)', abstain: 'Not done in SAP' },
     cross: { asset_accounting: 'Asset accounting', controlling: 'Cost centres & controlling', materials: 'Materials & spare parts', production: 'Production & work centres', purchasing: 'Purchasing & services', hr_time: 'HR & time recording', quality: 'Quality & calibration', warehouse: 'Warehouse & stock', projects: 'Projects & capex', ehs: 'Safety & work permits' },
     crossWith: { asset_accounting: 'FI-AA', controlling: 'CO', materials: 'MM', production: 'PP', purchasing: 'MM-PUR', hr_time: 'HCM / CATS', quality: 'QM', warehouse: 'EWM / IM', projects: 'PS', ehs: 'EHS' },
-    processes: 'Processes & background jobs', usedToday: 'Used today', today: 'How it works today', note: 'Note', toClarify: 'to clarify',
+    processes: 'Processes & background jobs', added: 'Added in Explore', usedToday: 'Used today', today: 'How it works today', note: 'Note', toClarify: 'to clarify',
   },
   de: {
     cat: { adopt: 'Adopt', adapt: 'Adapt', add: 'Add', abstain: 'Abstain' },
     catHint: { adopt: 'SAP-Standard wie ausgeliefert', adapt: 'Standard mit Customizing oder geänderter Arbeitsweise', add: 'Erweiterung zum Standard (Entwicklung, Erweiterbarkeit, Add-on)', abstain: 'Nicht in SAP abgebildet' },
     cross: { asset_accounting: 'Anlagenbuchhaltung', controlling: 'Kostenstellen & Controlling', materials: 'Material & Ersatzteile', production: 'Produktion & Arbeitsplätze', purchasing: 'Einkauf & Dienstleistungen', hr_time: 'Personal & Zeiterfassung', quality: 'Qualität & Kalibrierung', warehouse: 'Lager & Bestand', projects: 'Projekte & Investitionen', ehs: 'Arbeitssicherheit & Freigaben' },
     crossWith: { asset_accounting: 'FI-AA', controlling: 'CO', materials: 'MM', production: 'PP', purchasing: 'MM-PUR', hr_time: 'HCM / CATS', quality: 'QM', warehouse: 'EWM / IM', projects: 'PS', ehs: 'EHS' },
-    processes: 'Prozesse & Hintergrundjobs', usedToday: 'Wird heute genutzt', today: 'Wie es heute läuft', note: 'Notiz', toClarify: 'zu klären',
+    processes: 'Prozesse & Hintergrundjobs', added: 'In Explore ergänzt', usedToday: 'Wird heute genutzt', today: 'Wie es heute läuft', note: 'Notiz', toClarify: 'zu klären',
   },
 }
 
-// Objects of the PM catalog (localized), plus a pseudo-object for processes without one.
-export function objectsFor(language) {
+// Objects of the PM catalog (localized), plus a pseudo-object for processes without one,
+// plus the objects the consultant added on the Explore map (rows of explore_objects whose
+// id starts with "custom:"; their title and place on the map are kept in ai.custom).
+export const isCustom = id => String(id || '').startsWith('custom:')
+export function objectsFor(language, rows = []) {
   const t = TXT[language] || TXT.en
   const areas = PM.areas.map(a => ({ id: a.id, title: getAreaTitle(a, language) }))
   const objects = PM.objects.map(o => localizeObject(o, language))
+  const custom = (rows || []).filter(r => isCustom(r.object_id) && r.ai?.custom?.title)
+    .map(r => ({ id: r.object_id, area: 'custom', title: r.ai.custom.title, plain: r.ai.custom.plain || '', mapParent: r.ai.custom.parent || null, custom: true, tcodes: [], fields: [], questions: [] }))
   return {
-    areas: [...areas, { id: 'processes', title: t.processes }],
-    objects: [...objects, { id: PROCESS_OBJECT, area: 'processes', title: t.processes, plain: 'Periodic processes, background jobs and process variants', tcodes: [], fields: [], questions: [] }],
+    areas: [...areas, { id: 'processes', title: t.processes }, ...(custom.length ? [{ id: 'custom', title: t.added }] : [])],
+    objects: [...objects, { id: PROCESS_OBJECT, area: 'processes', title: t.processes, plain: 'Periodic processes, background jobs and process variants', tcodes: [], fields: [], questions: [] }, ...custom],
   }
 }
 
@@ -64,6 +69,13 @@ export const addItem = v => supabase.from('explore_items').insert(v).select('*')
 export const updateItem = (id, v) => supabase.from('explore_items').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
 export const deleteItem = id => supabase.from('explore_items').delete().eq('id', id).then(need)
 export const saveObject = v => supabase.from('explore_objects').upsert(v, { onConflict: 'project_id,object_id' }).select('*').single().then(need)
+// An object added on the map: its own row, so Wani checks it like any catalog object.
+export const addCustomObject = (projectId, title, parent) => saveObject({ project_id: projectId, object_id: 'custom:' + crypto.randomUUID(), ai: { custom: { title: title.slice(0, 120), parent } } })
+export async function deleteCustomObject(projectId, objectId) {
+  if (!isCustom(objectId)) throw Error('Only objects added in Explore can be removed')
+  await supabase.from('explore_items').delete().eq('project_id', projectId).eq('object_id', objectId).then(need)
+  await supabase.from('explore_objects').delete().eq('project_id', projectId).eq('object_id', objectId).then(need)
+}
 export const addPoint = v => supabase.from('explore_open_points').insert(v).select('*').single().then(need)
 export const updatePoint = (id, v) => supabase.from('explore_open_points').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('*').single().then(need)
 export const deletePoint = id => supabase.from('explore_open_points').delete().eq('id', id).then(need)

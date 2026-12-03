@@ -14,7 +14,7 @@ export default function ExploreTranscripts({ data, lang, session, onClose, setDa
   const t = TXT[lang]
   const { project, items, points } = data
   const transcripts = data.transcripts || [], suggestions = data.suggestions || []
-  const { objects } = useMemo(() => objectsFor(lang), [lang])
+  const { objects } = useMemo(() => objectsFor(lang, data.objects), [lang, data.objects])
   const title = id => objects.find(o => o.id === id)?.title || ''
   const [file, setFile] = useState(null)
   const [meta, setMeta] = useState({ title: '', date: new Date().toISOString().slice(0, 10), days: 90, consent: false })

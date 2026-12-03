@@ -6,8 +6,10 @@ import {
   listProjects, createProject, updateProject, deleteProject, loadProject,
   addItem, updateItem, deleteItem, saveObject, addPoint, updatePoint, deletePoint, saveCross,
   prepareWorkshops, importFromPrepare, refreshFromPrepare,
-  RICEFW, RICEFW_LABEL, startChange, linkToChange, unlinkFromChange,
+  RICEFW, RICEFW_LABEL, startChange, linkToChange, unlinkFromChange, addCustomObject, deleteCustomObject,
 } from './exploreData.js'
+import { mapNodes, pathOf, firstPlace } from './exploreMap.js'
+import ExploreMap from './ExploreMap.jsx'
 import { decided, isFact, needsDecision, deepCheckWanted, group, GROUP_ORDER, NOTE_NEEDED, sourceOf, sourceHead } from './exploreRules.js'
 import './Explore.css'
 const AnonymiseDialog = lazy(() => import('./AnonymiseDialog.jsx'))
@@ -171,13 +173,6 @@ const STEP = { requirement: 'Requirement', standard: 'Standard & design', fs: 'F
 const LEVEL = { full: 'Standard covers it', partial: 'Partly covered', none: 'Not covered by standard' }
 const TABS = [['review', 'Review', 'Review'], ['points', 'Open points', 'Open'], ['build', 'Build', 'Build'], ['overview', 'Overview', 'Overview']]
 
-function useIsPhone() {
-  const q = '(max-width: 820px)'
-  const [v, setV] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches)
-  useEffect(() => { const m = matchMedia(q); const f = () => setV(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
-  return v
-}
-
 function Project({ id, session }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -261,20 +256,22 @@ const GROUP = {
 
 function Review({ data, setData, lang, t, session, setItems, setObjects, setPoints }) {
   const { project, items, objects: objRows, points } = data
-  const { areas, objects } = useMemo(() => objectsFor(lang), [lang])
-  const phone = useIsPhone()
+  const { areas, objects } = useMemo(() => objectsFor(lang, data.objects), [lang, data.objects])
   const discussed = new Set(items.filter(i => i.origin === 'prepare').map(i => i.object_id))
-  const [sel, setSel] = useState(() => objects.find(o => discussed.has(o.id))?.id || objects[0].id)
+  // The map is the start; an object opens as its own page. Both live in the URL (?obj, ?at)
+  // so a reload or the phone's back button lands in the same place.
+  const nodes = useMemo(() => mapNodes(objects, lang), [objects, lang])
+  const [open, setOpen] = useState(() => new URLSearchParams(location.search).get('obj'))
+  const [at, setAt] = useState(() => new URLSearchParams(location.search).get('at'))
   const [busy, setBusy] = useState({})     // object id → what Wani is doing
   const [failed, setFailed] = useState({}) // object id → error
   const [checking, setChecking] = useState({})
-  const [picker, setPicker] = useState(false)
   const [tp, setTp] = useState(false)
-  const obj = objects.find(o => o.id === sel) || objects[0]
+  const obj = open ? objects.find(o => o.id === open) || null : null
   const itemsRef = useRef(items); itemsRef.current = items
   const objRef = useRef(objRows); objRef.current = objRows
   const running = useRef(new Set()), gaveUp = useRef(new Set()), checkTried = useRef(new Set()), workers = useRef(0)
-  const areaTitle = o => areas.find(a => a.id === o.area)?.title
+  const areaTitle = o => o.custom ? pathOf(nodes, firstPlace(nodes, o.id)).slice(0, -1).map(n => n.title).join(' › ') : areas.find(a => a.id === o.area)?.title
   const rowOf = id => objRef.current.find(r => r.object_id === id)
   const mineOf = id => itemsRef.current.filter(i => i.object_id === id)
   const needsRun = o => !rowOf(o.id)?.ai?.scope_at
@@ -355,7 +352,18 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
     while (workers.current < 2 && objects.some(inQueue)) worker()
   }, [workKey])
   // An object not discussed in Prepare is checked the first time it is opened.
-  useEffect(() => { if (!running.current.has(obj.id) && !gaveUp.current.has(obj.id) && needsRun(obj)) run(obj) }, [obj.id])
+  useEffect(() => { if (obj && !running.current.has(obj.id) && !gaveUp.current.has(obj.id) && needsRun(obj)) run(obj) }, [obj?.id])
+
+  useEffect(() => {
+    const u = new URL(location.href), was = u.searchParams.get('obj')
+    for (const [k, v] of [['obj', open], ['at', at]]) v ? u.searchParams.set(k, v) : u.searchParams.delete(k)
+    if (open && !was) history.pushState({ exObj: 1 }, '', u)
+    else history.replaceState(history.state, '', u)
+  }, [open, at])
+  useEffect(() => {
+    const f = () => { const q = new URLSearchParams(location.search); setOpen(q.get('obj')); setAt(q.get('at')) }
+    addEventListener('popstate', f); return () => removeEventListener('popstate', f)
+  }, [])
 
   const retry = o => { gaveUp.current.delete(o.id); mineOf(o.id).forEach(i => !i.ai?.check && checkTried.current.delete(i.id)); run(o) }
   const onDecided = it => { if (deepCheckWanted(it)) { checkTried.current.delete(it.id); check(it) } }
@@ -365,29 +373,21 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
     const blk = points.filter(p => p.object_id === o.id && p.blocking && p.status !== 'resolved').length
     return { n: its.length, d: its.filter(decided).length, att: its.filter(i => !decided(i) && group(i) === 'attention').length + blk, checked: !!rowOf(o.id)?.ai?.scope_at }
   }
-  const State = ({ o }) => {
-    const s = stat(o)
-    if (busy[o.id]) return <span className="ex-spin" aria-label="Wani is checking" />
-    if (failed[o.id] && !s.checked) return <b className="ex-badge t-bad" title="Check failed">!</b>
-    if (!s.checked) return discussed.has(o.id) ? <small className="ex-unchecked">queued</small> : null
-    return <>{s.att > 0 && <b className="ex-badge t-bad" title="Need your attention">{s.att}</b>}{s.n ? <small className="ex-obj-n" title={`${s.d} of ${s.n} decided`}>{s.d}/{s.n}</small> : null}</>
+  const statOf = id => ({ ...stat({ id }), busy: !!busy[id], failed: !!failed[id], discussed: discussed.has(id) })
+
+  // Where the open object sits on the map (it can sit in two places; the one it was opened from wins).
+  const place = obj ? nodes.find(n => n.objectId === obj.id && n.parent === at) || nodes.find(n => n.objectId === obj.id) : null
+  const siblings = place ? nodes.filter(n => n.kind === 'obj' && n.parent === place.parent) : []
+  const k = siblings.findIndex(n => n.id === place?.id)
+  const openNode = n => { setAt(n.parent); setOpen(n.objectId); window.scrollTo({ top: 0 }) }
+  const toMap = () => { if (history.state?.exObj) history.back(); else setOpen(null) }
+  const addObject = async (parent, title) => { const row = await addCustomObject(project.id, title, parent); setObjects(r => [...r, row]); return row.object_id }
+  const removeObject = async () => {
+    const n = items.filter(i => i.object_id === obj.id).length
+    if (!confirm(`Remove "${obj.title}" from the map${n ? ` with its ${n} ${n === 1 ? 'entry' : 'entries'} and decisions` : ''}?`)) return
+    await deleteCustomObject(project.id, obj.id)
+    setItems(all => all.filter(i => i.object_id !== obj.id)); setObjects(r => r.filter(x => x.object_id !== obj.id)); toMap()
   }
-  const pick = id => { setSel(id); setPicker(false); if (phone) window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const list = (
-    <div className="ex-objlist">
-      <p className="ex-objlist-key">Grey: not discussed in Prepare — Wani checks it when you open it.</p>
-      {areas.map(a => {
-        const os = objects.filter(o => o.area === a.id)
-        return <div key={a.id} className="ex-objlist-area"><span className="ex-objlist-h">{a.title}</span>
-          {os.map(o => (
-            <button key={o.id} className={'ex-obj' + (o.id === obj.id ? ' is-on' : '') + (discussed.has(o.id) ? '' : ' is-quiet')} onClick={() => pick(o.id)} aria-current={o.id === obj.id ? 'true' : undefined}>
-              <span className="ex-obj-t">{o.title}</span>
-              <span className="ex-obj-m"><State o={o} /></span>
-            </button>))}
-        </div>
-      })}
-    </div>
-  )
   const left = Object.keys(busy).length + waiting.length
 
   return (
@@ -398,18 +398,19 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
       </div>
       {tp && <Suspense fallback={null}><ExploreTranscripts data={data} lang={lang} session={session} setData={setData} onClose={() => setTp(false)} /></Suspense>}
       {left > 0 && <p className="ex-howto"><span className="ex-spin" /> Wani is checking the objects from Prepare against SAP standard — {left} to go. You can start deciding in the ones that are done.</p>}
-      <div className="ex-split">
-        {!phone && <aside className="ex-side" aria-label="PM objects">{list}</aside>}
-        <section className="ex-main" aria-label={obj.title}>
-          {phone && <button className="ex-objbtn" onClick={() => setPicker(true)} aria-haspopup="dialog">
-            <span><small>{areaTitle(obj)}</small>{obj.title}</span><span className="ex-objbtn-r"><State o={obj} /><i aria-hidden="true">▾</i></span>
-          </button>}
-          {picker && <div className="ex-sheet" role="dialog" aria-label="Choose a PM object" onClick={e => e.target === e.currentTarget && setPicker(false)}>
-            <div className="ex-sheet-body"><div className="ex-sheet-head"><strong>PM objects</strong><button className="ex-link" onClick={() => setPicker(false)}>Close</button></div>{list}</div>
-          </div>}
+      {!obj ? <ExploreMap nodes={nodes} stat={statOf} focus={at} onFocus={setAt} onOpen={openNode} onAdd={addObject} />
+        : <section className="ex-main" aria-label={obj.title}>
+          <div className="ex-objbar">
+            <button className="ex-objbar-back" onClick={toMap}>← Map</button>
+            <span className="ex-objbar-path">{place && pathOf(nodes, place.id).slice(0, -1).map(n => n.title).join(' › ')}{place && ' › '}<b>{obj.title}</b></span>
+            {obj.custom && <button className="ex-link ex-quietlink" onClick={removeObject}>Remove from map</button>}
+            {siblings.length > 1 && <span className="ex-objbar-nav">
+              {k > 0 && <button onClick={() => setOpen(siblings[k - 1].objectId)} title={siblings[k - 1].title}>← {siblings[k - 1].title}</button>}
+              {k < siblings.length - 1 && <button onClick={() => setOpen(siblings[k + 1].objectId)} title={siblings[k + 1].title}>{siblings[k + 1].title} →</button>}
+            </span>}
+          </div>
           <ObjectView key={obj.id} obj={obj} t={t} lang={lang} data={data} discussed={discussed.has(obj.id)} busy={busy[obj.id]} failed={failed[obj.id]} onRetry={() => retry(obj)} checking={checking} onDecided={onDecided} setItems={setItems} setPoints={setPoints} setObjects={setObjects} session={session} />
-        </section>
-      </div>
+        </section>}
     </div>
   )
 }
@@ -614,7 +615,7 @@ function AppsSection({ obj, lang, row, items, project, session, setObjects }) {
 
 function OpenPoints({ data, lang, t, setPoints }) {
   const { project, points, items } = data
-  const { objects } = useMemo(() => objectsFor(lang), [lang])
+  const { objects } = useMemo(() => objectsFor(lang, data.objects), [lang, data.objects])
   const title = id => objects.find(o => o.id === id)?.title || ''
   const [open, setOpen] = useState(null)
   const [text, setText] = useState('')
@@ -676,7 +677,7 @@ function OpenPoints({ data, lang, t, setPoints }) {
 function Build({ data, lang, setChanges, go }) {
   const { project, items } = data
   const changes = data.changes || []
-  const { objects } = useMemo(() => objectsFor(lang), [lang])
+  const { objects } = useMemo(() => objectsFor(lang, data.objects), [lang, data.objects])
   const titleOf = id => objects.find(o => o.id === id)?.title || id
   const [sel, setSel] = useState({})
   const [busy, setBusy] = useState(false)
@@ -723,7 +724,7 @@ function Build({ data, lang, setChanges, go }) {
 function Overview({ data, lang, t, session, setCross, setPoints, go }) {
   const { project, points, cross, objects: objRows } = data
   const items = data.items.filter(needsDecision)
-  const { areas, objects } = useMemo(() => objectsFor(lang), [lang])
+  const { areas, objects } = useMemo(() => objectsFor(lang, data.objects), [lang, data.objects])
   const titleOf = id => objects.find(o => o.id === id)?.title || id
   const area = id => objects.find(o => o.id === id)?.area
   const [topic, setTopic] = useState(null)
