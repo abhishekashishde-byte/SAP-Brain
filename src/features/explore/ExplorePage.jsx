@@ -371,7 +371,9 @@ function Review({ data, setData, lang, t, session, setItems, setObjects, setPoin
   const stat = o => {
     const its = items.filter(i => i.object_id === o.id && needsDecision(i))
     const blk = points.filter(p => p.object_id === o.id && p.blocking && p.status !== 'resolved').length
-    return { n: its.length, d: its.filter(decided).length, att: its.filter(i => !decided(i) && group(i) === 'attention').length + blk, checked: !!rowOf(o.id)?.ai?.scope_at }
+    const checked = !!rowOf(o.id)?.ai?.scope_at
+    // Ring on the map: d decided (green), s Wani has a suggestion (blue), the rest nothing yet (red).
+    return { n: its.length, d: its.filter(decided).length, s: its.filter(i => !decided(i) && i.ai?.category).length, att: its.filter(i => !decided(i) && group(i) === 'attention').length + blk, checked, empty: !checked && !its.length }
   }
   const statOf = id => ({ ...stat({ id }), busy: !!busy[id], failed: !!failed[id], discussed: discussed.has(id) })
 

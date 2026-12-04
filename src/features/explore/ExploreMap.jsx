@@ -75,7 +75,27 @@ function wires(nodes, F, pos, add, phone) {
   return out
 }
 
-const LEGEND = [['ring', 'Ring fills as you decide'], ['bad', 'Needs your attention'], ['dash', 'Not discussed in Prepare']]
+const LEGEND = [['g', 'Decided'], ['b', 'Wani suggested'], ['r', 'Nothing yet'], ['att', 'Needs your attention'], ['dash', 'Not discussed in Prepare']]
+
+// The ring is the status: green = finalized, blue = Wani has suggested, red = nothing yet,
+// each as its share of the object's entries. s: { n, d, s } (d green, s blue, rest red);
+// with n = 0 the ring is all red while nothing is there yet (empty) and neutral otherwise.
+const C = 239
+function segments(st) {
+  const n = st.n || 0
+  if (!n) return st.empty ? [['r', C, 0]] : []
+  const g = Math.min(st.d || 0, n), b = Math.min(st.s || 0, n - g), r = n - g - b
+  const parts = [['g', g], ['b', b], ['r', r]].filter(x => x[1] > 0)
+  const gap = parts.length > 1 ? 3 : 0
+  let at = 0
+  return parts.map(([k, v]) => { const len = Math.max(v / n * C - gap, 1.5), seg = [k, len, at]; at += v / n * C; return seg })
+}
+const Ring = ({ st }) => {
+  const segs = Object.fromEntries(segments(st).map(([k, len, at]) => [k, [len, at]]))
+  return ['g', 'b', 'r'].map(k => <circle key={k} className={'xm-seg xm-seg-' + k} cx="44" cy="44" r="38" strokeDasharray={`${segs[k]?.[0] || 0} ${C}`} strokeDashoffset={-(segs[k]?.[1] || 0)} style={{ opacity: segs[k] ? 1 : 0 }} />)
+}
+const Bar = ({ st }) => { const n = st.n || 0; const w = v => (n ? v / n * 100 : 0) + '%'; const g = Math.min(st.d || 0, n), b = Math.min(st.s || 0, n - g)
+  return <span className="xm-mini" aria-hidden="true">{n ? <><i className="g" style={{ width: w(g) }} /><i className="b" style={{ width: w(b) }} /><i className="r" style={{ width: w(n - g - b) }} /></> : st.empty ? <i className="r" style={{ width: '100%' }} /> : null}</span> }
 
 const vars = P => { const k = P.r / 44; return { '--x': P.x + 'px', '--y': P.y + 'px', '--k': k, '--r': P.r, '--sw': (3 / Math.max(k, .15)).toFixed(2) } }
 
@@ -99,7 +119,8 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
   const agg = id => {
     const ids = [...new Set(nodes.filter(n => n.kind === 'obj' && n.id.startsWith(id + '/')).map(n => n.objectId))]
     if (summary) return summary(ids)
-    return ids.map(stat).reduce((a, s) => ({ n: a.n + s.n, d: a.d + s.d, att: a.att + s.att, busy: a.busy || s.busy }), { n: 0, d: 0, att: 0, busy: false })
+    // An object with nothing yet (no entries) counts as one red share, so it still shows on the stage.
+    return ids.map(stat).reduce((a, s) => ({ n: a.n + (s.n || (s.empty ? 1 : 0)), items: a.items + s.n, d: a.d + s.d, s: a.s + (s.s || 0), att: a.att + s.att, busy: a.busy || s.busy }), { n: 0, items: 0, d: 0, s: 0, att: 0, busy: false })
   }
 
   // Lines fade out while nodes move and come back once they have settled.
@@ -144,7 +165,7 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
         <button className={'xm-chip' + (F ? '' : ' is-on')} onClick={() => onFocus(null)}>{L.overview}</button>
         {stages.map(s => { const a = agg(s.id); return (
           <button key={s.id} className={'xm-chip' + (root === s.id ? ' is-on' : '')} onClick={() => onFocus(s.id)}>
-            <span>{s.title}</span><span className="xm-mini" aria-hidden="true"><i style={{ width: (a.n ? a.d / a.n * 100 : 0) + '%' }} /></span>{a.att > 0 && <b title="Need your attention">{a.att}</b>}
+            <span>{s.title}</span><Bar st={a} />{a.att > 0 && <b title="Need your attention">{a.att}</b>}
           </button>) })}
       </nav>
       <div className="xm" ref={box} style={{ height: H }}>
@@ -157,13 +178,13 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
           const s = obj ? stat(n.objectId) : agg(n.id)
           const sub = s.sub !== undefined ? s.sub : obj
             ? (s.busy ? L.checking : s.failed ? L.failed : !s.checked ? (n.custom ? L.added : s.discussed ? L.queued : L.notDiscussed) : s.n ? progress(s) : L.nothing)
-            : (s.n ? progress(s) : s.busy ? L.checking : L.notYet)
+            : ((s.items ?? s.n) ? progress({ ...s, n: s.items ?? s.n }) : s.busy ? L.checking : L.notYet)
           const dashed = s.dashed !== undefined ? s.dashed : obj && !s.checked && !s.busy && !s.discussed
-          const cls = ['xm-n', P.h && 'is-hid', P.big && 'is-big', dashed && 'is-dash', s.busy && 'is-busy', (s.done !== undefined ? s.done : s.n && s.d === s.n) && 'is-done', obj && s.failed && 'is-bad', fresh === n.objectId && 'is-fresh', n.id === F && 'is-anchor'].filter(Boolean).join(' ')
+          const cls = ['xm-n', P.h && 'is-hid', P.big && 'is-big', dashed && 'is-dash', s.busy && 'is-busy', obj && s.failed && 'is-bad', fresh === n.objectId && 'is-fresh', n.id === F && 'is-anchor'].filter(Boolean).join(' ')
           return (
             <button key={n.id} className={cls} data-m={P.m || 'right'} style={vars(P)} tabIndex={P.h ? -1 : 0} aria-hidden={P.h ? true : undefined}
               aria-label={`${n.title}${sub ? ', ' + sub : ''}`} onClick={() => obj ? onOpen(n) : n.id !== F && onFocus(n.id)}>
-              <span className="xm-ring"><svg viewBox="0 0 88 88"><circle className="xm-trk" cx="44" cy="44" r="38" /><circle className="xm-arc" cx="44" cy="44" r="38" strokeDasharray={`${s.n ? s.d / s.n * 239 : 0} 239`} style={{ opacity: s.d ? 1 : 0 }} />{obj && s.att > 0 && <circle className="xm-dot" cx="44" cy="44" r="12" />}</svg></span>
+              <span className="xm-ring"><svg viewBox="0 0 88 88"><circle className="xm-trk" cx="44" cy="44" r="38" /><Ring st={s} />{obj && s.att > 0 && <circle className="xm-dot" cx="44" cy="44" r="12" />}</svg></span>
               {!obj && s.att > 0 && P.r >= 20 && <b className="xm-cnt">{s.att}</b>}
               <span className="xm-lb"><span className="xm-t">{n.title}</span>{sub && <span className="xm-s">{sub}</span>}</span>
             </button>
