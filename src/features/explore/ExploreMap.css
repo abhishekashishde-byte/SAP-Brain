@@ -1,6 +1,7 @@
 /* Explore map — fixed slots, simple moves between them (transform only), lines fade
    while nodes travel. Colours: the existing Explore palette; red only for attention. */
-.xm-wrap{--e:cubic-bezier(.2,.75,.2,1);margin:0 0 8px}
+/* Own colours, so the map looks the same in Explore and Prepare. */
+.xm-wrap{--e:cubic-bezier(.2,.75,.2,1);--bg:#0b0c0f;--panel:#121418;--panel2:#181b20;--line:#22262c;--line2:#30353d;--text:#eceef1;--muted:#a3a8b1;--dim:#6f757f;--adopt:#3ccf91;--bad:#f87171;margin:0 0 8px;color:var(--text);font-family:Inter,system-ui,sans-serif}
 .xm-path{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
 .xm-path::-webkit-scrollbar{display:none}
 .xm-chip{flex:none;display:flex;align-items:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);cursor:pointer;font-size:13px;color:var(--muted)}

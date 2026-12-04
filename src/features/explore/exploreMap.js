@@ -41,7 +41,9 @@ export function mapNodes(objects, lang) {
     const parent = o.custom && containers.has(o.mapParent) ? o.mapParent : 'mp'
     out.push({ id: parent + '/' + o.id, parent, kind: 'obj', objectId: o.id, title: o.title, custom: !!o.custom })
   }
-  return out
+  // A stage or group with nothing under it (a Prepare workshop scoped to fewer areas) is left out.
+  const hasObj = id => out.some(n => n.kind === 'obj' && n.id.startsWith(id + '/'))
+  return out.filter(n => n.kind === 'obj' || hasObj(n.id))
 }
 
 export const pathOf = (nodes, id) => { const a = []; let n = nodes.find(x => x.id === id); while (n) { a.unshift(n); n = nodes.find(x => x.id === n.parent) } return a }

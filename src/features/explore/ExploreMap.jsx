@@ -15,7 +15,7 @@ const L = {
 }
 const progress = s => s.n ? `${s.d} of ${s.n} decided${s.att ? ` · ${s.att} ${s.att === 1 ? 'needs' : 'need'} you` : ''}` : ''
 
-function layout(nodes, F, W, phone) {
+function layout(nodes, F, W, phone, canAdd) {
   const stages = nodes.filter(n => !n.parent)
   const kids = id => nodes.filter(n => n.parent === id)
   const home = {}, pos = {}
@@ -23,22 +23,22 @@ function layout(nodes, F, W, phone) {
   let add = null, H
   if (!F) { Object.assign(pos, home); H = phone ? 64 + (stages.length - 1) * 124 + 84 : 420 }
   else {
-    const path = pathOf(nodes, F), par = path.length > 1 ? path[path.length - 2] : null, ch = kids(F), k = ch.length + 1
+    const path = pathOf(nodes, F), par = path.length > 1 ? path[path.length - 2] : null, ch = kids(F), k = ch.length + (canAdd ? 1 : 0)
     if (phone) {
       const ay = par ? 112 : 56, gap = 60
       pos[F] = { x: 40, y: ay, r: 22, m: 'right' }
       if (par) pos[par.id] = { x: 26, y: 40, r: 10, m: 'right' }
       ch.forEach((c, i) => { pos[c.id] = { x: 84, y: ay + 66 + i * gap, r: 12, m: 'right' } })
-      add = { x: 84, y: ay + 66 + (k - 1) * gap, r: 12, m: 'right' }
+      if (canAdd) add = { x: 84, y: ay + 66 + (k - 1) * gap, r: 12, m: 'right' }
       H = ay + 66 + (k - 1) * gap + 56
     } else {
-      H = Math.max(440, k * 52 + 110)
+      H = Math.max(440, Math.max(k, 1) * 52 + 110)
       const ay = H / 2 + (par ? 20 : 0), ax = Math.max(110, W * .15), gap = Math.min(64, (H - 70) / k), fx = ax + Math.min(W * .33, 320), m = (k - 1) / 2
       const slot = i => { const d = m ? (i - m) / m : 0; return { x: fx - 60 * d * d, y: ay + (i - m) * gap, r: 15, m: 'right' } }
       pos[F] = { x: ax, y: ay, r: 34, m: 'below' }
       if (par) pos[par.id] = { x: ax, y: ay - 128, r: 14, m: 'right' }
       ch.forEach((c, i) => { pos[c.id] = slot(i) })
-      add = slot(k - 1)
+      if (canAdd) add = slot(k - 1)
     }
   }
   const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
@@ -75,9 +75,15 @@ function wires(nodes, F, pos, add, phone) {
   return out
 }
 
+const LEGEND = [['ring', 'Ring fills as you decide'], ['bad', 'Needs your attention'], ['dash', 'Not discussed in Prepare']]
+
 const vars = P => { const k = P.r / 44; return { '--x': P.x + 'px', '--y': P.y + 'px', '--k': k, '--r': P.r, '--sw': (3 / Math.max(k, .15)).toFixed(2) } }
 
-export default function ExploreMap({ nodes, stat, focus, onFocus, onOpen, onAdd }) {
+// Used by Explore (decisions) and Prepare (answers). stat(objectId) gives { n, d, att } and may
+// override the line under a node (sub), the dashed ring (dashed) and the finished look (done);
+// summary(objectIds) does the same for a stage or group. Without onAdd there is no "+".
+export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpen, onAdd, legend = LEGEND }) {
+  const canAdd = !!onAdd
   const box = useRef(null)
   const [W, setW] = useState(0)
   useLayoutEffect(() => {
@@ -87,11 +93,12 @@ export default function ExploreMap({ nodes, stat, focus, onFocus, onOpen, onAdd 
   }, [])
   const phone = W > 0 && W < 600
   const F = focus && nodes.some(n => n.id === focus && n.kind !== 'obj') ? focus : null
-  const { pos, add, H } = useMemo(() => layout(nodes, F, W || 960, phone), [nodes, F, W, phone])
+  const { pos, add, H } = useMemo(() => layout(nodes, F, W || 960, phone, canAdd), [nodes, F, W, phone, canAdd])
 
   // Progress of a stage or group: every object below it once, even if it sits in two places.
   const agg = id => {
     const ids = [...new Set(nodes.filter(n => n.kind === 'obj' && n.id.startsWith(id + '/')).map(n => n.objectId))]
+    if (summary) return summary(ids)
     return ids.map(stat).reduce((a, s) => ({ n: a.n + s.n, d: a.d + s.d, att: a.att + s.att, busy: a.busy || s.busy }), { n: 0, d: 0, att: 0, busy: false })
   }
 
@@ -148,11 +155,11 @@ export default function ExploreMap({ nodes, stat, focus, onFocus, onOpen, onAdd 
         {nodes.map(n => {
           const P = pos[n.id], obj = n.kind === 'obj'
           const s = obj ? stat(n.objectId) : agg(n.id)
-          const sub = obj
+          const sub = s.sub !== undefined ? s.sub : obj
             ? (s.busy ? L.checking : s.failed ? L.failed : !s.checked ? (n.custom ? L.added : s.discussed ? L.queued : L.notDiscussed) : s.n ? progress(s) : L.nothing)
             : (s.n ? progress(s) : s.busy ? L.checking : L.notYet)
-          const dashed = obj && !s.checked && !s.busy && !s.discussed
-          const cls = ['xm-n', P.h && 'is-hid', P.big && 'is-big', dashed && 'is-dash', s.busy && 'is-busy', s.n && s.d === s.n && 'is-done', obj && s.failed && 'is-bad', fresh === n.objectId && 'is-fresh', n.id === F && 'is-anchor'].filter(Boolean).join(' ')
+          const dashed = s.dashed !== undefined ? s.dashed : obj && !s.checked && !s.busy && !s.discussed
+          const cls = ['xm-n', P.h && 'is-hid', P.big && 'is-big', dashed && 'is-dash', s.busy && 'is-busy', (s.done !== undefined ? s.done : s.n && s.d === s.n) && 'is-done', obj && s.failed && 'is-bad', fresh === n.objectId && 'is-fresh', n.id === F && 'is-anchor'].filter(Boolean).join(' ')
           return (
             <button key={n.id} className={cls} data-m={P.m || 'right'} style={vars(P)} tabIndex={P.h ? -1 : 0} aria-hidden={P.h ? true : undefined}
               aria-label={`${n.title}${sub ? ', ' + sub : ''}`} onClick={() => obj ? onOpen(n) : n.id !== F && onFocus(n.id)}>
@@ -175,7 +182,7 @@ export default function ExploreMap({ nodes, stat, focus, onFocus, onOpen, onAdd 
           </div>
         )}
       </div>
-      <p className="xm-key"><span><i className="xm-k-ring" />Ring fills as you decide</span><span><i className="xm-k-bad" />Needs your attention</span><span><i className="xm-k-dash" />Not discussed in Prepare</span></p>
+      <p className="xm-key">{legend.map(([k, text]) => <span key={k}><i className={'xm-k-' + k} />{text}</span>)}</p>
     </div>
   )
 }

@@ -566,3 +566,7 @@
 .dw .dw-app:hover{border-color:#4f6b58;color:#fff}
 .dw-app code{font-size:10.5px;color:#8fd3a3;background:none;padding:0}
 .dw-app-noid{border-style:dashed}
+
+/* Map: start of the objects area (PM) */
+.dw-nav-map{flex-wrap:wrap}.dw-nav-map .dw-nav-count{flex-basis:100%;text-align:left;font-size:10.5px;opacity:.75;margin-top:2px}
+.dw-tomap{border:1px solid #46484b;background:#222326;color:#e6e7e9;border-radius:9px;padding:6px 11px;font-weight:600;font-size:12.5px;cursor:pointer;margin-bottom:12px}.dw-tomap:hover{background:#2d2f32}
