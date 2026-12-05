@@ -27,7 +27,7 @@ function layout(nodes, F, W, phone, canAdd) {
     if (phone) {
       const ay = par ? 112 : 56, gap = 60
       pos[F] = { x: 40, y: ay, r: 22, m: 'right' }
-      if (par) pos[par.id] = { x: 26, y: 40, r: 10, m: 'right' }
+      if (par) pos[par.id] = { x: 26, y: 40, r: 10, m: 'right', back: 1 }
       ch.forEach((c, i) => { pos[c.id] = { x: 84, y: ay + 66 + i * gap, r: 12, m: 'right' } })
       if (canAdd) add = { x: 84, y: ay + 66 + (k - 1) * gap, r: 12, m: 'right' }
       H = ay + 66 + (k - 1) * gap + 56
@@ -36,7 +36,7 @@ function layout(nodes, F, W, phone, canAdd) {
       const ay = H / 2 + (par ? 20 : 0), ax = Math.max(110, W * .15), gap = Math.min(64, (H - 70) / k), fx = ax + Math.min(W * .33, 320), m = (k - 1) / 2
       const slot = i => { const d = m ? (i - m) / m : 0; return { x: fx - 60 * d * d, y: ay + (i - m) * gap, r: 15, m: 'right' } }
       pos[F] = { x: ax, y: ay, r: 34, m: 'below' }
-      if (par) pos[par.id] = { x: ax, y: ay - 128, r: 14, m: 'right' }
+      if (par) pos[par.id] = { x: ax, y: ay - 128, r: 14, m: 'right', back: 1 }
       ch.forEach((c, i) => { pos[c.id] = slot(i) })
       if (canAdd) add = slot(k - 1)
     }
@@ -46,7 +46,7 @@ function layout(nodes, F, W, phone, canAdd) {
     if (pos[n.id]) continue
     let p = n.parent
     while (p && !pos[p]) p = byId[p]?.parent
-    if (p) pos[n.id] = { ...pos[p], r: 4, h: 1, big: 0 }
+    if (p) pos[n.id] = { ...pos[p], r: 4, h: 1, big: 0, back: 0 }
     else { const root = n.id.split('/')[0]; pos[n.id] = { ...home[root], r: n.parent ? 4 : 8, h: 1, big: 0 } }
   }
   return { pos, add, H }
@@ -102,7 +102,9 @@ const vars = P => { const k = P.r / 44; return { '--x': P.x + 'px', '--y': P.y +
 // Used by Explore (decisions) and Prepare (answers). stat(objectId) gives { n, d, att } and may
 // override the line under a node (sub), the dashed ring (dashed) and the finished look (done);
 // summary(objectIds) does the same for a stage or group. Without onAdd there is no "+".
-export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpen, onAdd, legend = LEGEND }) {
+// depth: nodes as raised discs with shadows, levels you are not in recede. zoom: opening a
+// stage moves "into" it (the map scales from the new focus; the dot grid moves less, for parallax).
+export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpen, onAdd, legend = LEGEND, depth = false, zoom = false }) {
   const canAdd = !!onAdd
   const box = useRef(null)
   const [W, setW] = useState(0)
@@ -159,8 +161,20 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
   const stages = nodes.filter(n => !n.parent)
   const root = F ? F.split('/')[0] : null
 
+  const stage = useRef(null), grid = useRef(null), prevF = useRef(F)
+  useLayoutEffect(() => {
+    const was = prevF.current; prevF.current = F
+    if (!zoom || was === F || !stage.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const lvl = id => id ? id.split('/').length : 0, inward = lvl(F) > lvl(was)
+    const o = (inward ? pos[F] : was && pos[was.split('/')[0]]) || { x: (W || 960) / 2, y: H / 2 }
+    const opt = { duration: 340, easing: 'cubic-bezier(.2,.75,.2,1)' }
+    stage.current.style.transformOrigin = `${o.x}px ${o.y}px`
+    stage.current.animate([{ transform: `scale(${inward ? .9 : 1.1})`, opacity: .4, filter: 'blur(2px)' }, { transform: 'scale(1)', opacity: 1, filter: 'blur(0)' }], opt)
+    grid.current?.animate([{ transform: `scale(${inward ? .96 : 1.04})` }, { transform: 'scale(1)' }], opt)
+  }, [F])
+
   return (
-    <div className="xm-wrap">
+    <div className={'xm-wrap' + (depth ? ' xm-depth' : '')}>
       <nav className="xm-path" aria-label="Map">
         <button className={'xm-chip' + (F ? '' : ' is-on')} onClick={() => onFocus(null)}>{L.overview}</button>
         {stages.map(s => { const a = agg(s.id); return (
@@ -169,6 +183,8 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
           </button>) })}
       </nav>
       <div className="xm" ref={box} style={{ height: H }}>
+        {depth && <div className="xm-grid" ref={grid} aria-hidden="true" />}
+        <div className="xm-stage" ref={stage}>
         <svg className={'xm-w' + (linesOff ? ' is-off' : '')} aria-hidden="true">
           <defs><marker id="xm-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker></defs>
           {lines.map((l, i) => <path key={i} d={l.d} className={l.cls} markerEnd={l.cls === 'is-arrow' ? 'url(#xm-ar)' : undefined} />)}
@@ -180,7 +196,7 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
             ? (s.busy ? L.checking : s.failed ? L.failed : !s.checked ? (n.custom ? L.added : s.discussed ? L.queued : L.notDiscussed) : s.n ? progress(s) : L.nothing)
             : ((s.items ?? s.n) ? progress({ ...s, n: s.items ?? s.n }) : s.busy ? L.checking : L.notYet)
           const dashed = s.dashed !== undefined ? s.dashed : obj && !s.checked && !s.busy && !s.discussed
-          const cls = ['xm-n', P.h && 'is-hid', P.big && 'is-big', dashed && 'is-dash', s.busy && 'is-busy', obj && s.failed && 'is-bad', fresh === n.objectId && 'is-fresh', n.id === F && 'is-anchor'].filter(Boolean).join(' ')
+          const cls = ['xm-n', P.h && 'is-hid', P.big && 'is-big', P.back && 'is-back', dashed && 'is-dash', s.busy && 'is-busy', obj && s.failed && 'is-bad', fresh === n.objectId && 'is-fresh', n.id === F && 'is-anchor'].filter(Boolean).join(' ')
           return (
             <button key={n.id} className={cls} data-m={P.m || 'right'} style={vars(P)} tabIndex={P.h ? -1 : 0} aria-hidden={P.h ? true : undefined}
               aria-label={`${n.title}${sub ? ', ' + sub : ''}`} onClick={() => obj ? onOpen(n) : n.id !== F && onFocus(n.id)}>
@@ -202,6 +218,7 @@ export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpe
             </span>
           </div>
         )}
+        </div>
       </div>
       <p className="xm-key">{legend.map(([k, text]) => <span key={k}><i className={'xm-k-' + k} />{text}</span>)}</p>
     </div>

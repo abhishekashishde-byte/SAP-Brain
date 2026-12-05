@@ -81,3 +81,22 @@
 .ex-objbar-nav button{border:1px solid var(--line2);background:none;border-radius:9px;padding:6px 10px;cursor:pointer;font-size:12.5px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ex-objbar-nav button:hover{color:var(--text);border-color:#8b919b}
 @media(max-width:600px){.ex-objbar-path{flex-basis:100%;order:3;white-space:normal}.ex-objbar-nav{margin-left:auto}.ex-objbar-nav button{max-width:130px}}
+
+/* Depth: raised discs, soft shadows, levels you are not in recede, faint dot grid. */
+.xm-stage{position:absolute;inset:0}
+.xm-grid{position:absolute;inset:-4%;background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.4px);background-size:24px 24px;-webkit-mask-image:radial-gradient(ellipse at 40% 50%,#000 35%,transparent 80%);mask-image:radial-gradient(ellipse at 40% 50%,#000 35%,transparent 80%);pointer-events:none}
+.xm-depth .xm{background:radial-gradient(120% 100% at 30% 45%,#161a20 0%,#0e1013 55%,#0a0b0d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),inset 0 -40px 80px rgba(0,0,0,.35)}
+.xm-depth .xm-ring::before{content:'';position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#2c323b 0%,#1a1e24 55%,#121519 100%);box-shadow:0 12px 20px -8px rgba(0,0,0,.85),0 3px 6px rgba(0,0,0,.45),inset 0 1.5px 0 rgba(255,255,255,.09),inset 0 -3px 6px rgba(0,0,0,.35);transition:box-shadow .25s}
+.xm-depth .xm-trk{fill:transparent;stroke:rgba(255,255,255,.07)}
+.xm-depth .xm-ring{transition:transform .28s var(--e),filter .28s}
+.xm-depth .xm-n:not(.is-anchor):not(.is-hid):hover .xm-ring{transform:translateY(-3px) scale(var(--k))}
+.xm-depth .xm-n:not(.is-anchor):hover .xm-ring::before{box-shadow:0 18px 26px -8px rgba(0,0,0,.9),0 5px 10px rgba(0,0,0,.5),inset 0 1.5px 0 rgba(255,255,255,.12),inset 0 -3px 6px rgba(0,0,0,.35)}
+.xm-depth .xm-n.is-anchor .xm-ring::before{box-shadow:0 22px 34px -10px rgba(0,0,0,.95),0 6px 12px rgba(0,0,0,.5),0 0 0 6px rgba(255,255,255,.02),inset 0 2px 0 rgba(255,255,255,.1),inset 0 -4px 8px rgba(0,0,0,.4)}
+.xm-depth .xm-n.is-back{opacity:.62}
+.xm-depth .xm-n.is-back .xm-ring{filter:blur(.4px)}
+.xm-depth .xm-n{transition:transform .28s var(--e),opacity .22s,filter .28s}
+.xm-depth .xm-n.is-hid{filter:blur(3px);opacity:0}
+.xm-depth .xm-seg{filter:drop-shadow(0 0 3px rgba(0,0,0,.5))}
+.xm-depth .xm-w path{stroke:rgba(255,255,255,.1)}
+.xm-depth .xm-t{text-shadow:0 1px 2px rgba(0,0,0,.6)}
+@media(prefers-reduced-motion:reduce){.xm-depth .xm-n,.xm-depth .xm-ring{transition:none!important}}
