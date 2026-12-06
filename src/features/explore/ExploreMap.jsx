@@ -102,9 +102,9 @@ const vars = P => { const k = P.r / 44; return { '--x': P.x + 'px', '--y': P.y +
 // Used by Explore (decisions) and Prepare (answers). stat(objectId) gives { n, d, att } and may
 // override the line under a node (sub), the dashed ring (dashed) and the finished look (done);
 // summary(objectIds) does the same for a stage or group. Without onAdd there is no "+".
-// depth: nodes as raised discs with shadows, levels you are not in recede. zoom: opening a
+// On by default (Prepare and Explore). depth: nodes as raised discs with shadows, levels you are not in recede. zoom: opening a
 // stage moves "into" it (the map scales from the new focus; the dot grid moves less, for parallax).
-export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpen, onAdd, legend = LEGEND, depth = false, zoom = false }) {
+export default function ExploreMap({ nodes, stat, summary, focus, onFocus, onOpen, onAdd, legend = LEGEND, depth = true, zoom = true }) {
   const canAdd = !!onAdd
   const box = useRef(null)
   const [W, setW] = useState(0)
