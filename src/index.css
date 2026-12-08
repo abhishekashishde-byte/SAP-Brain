@@ -89,4 +89,6 @@ button[title="Sign out"] {
   button[title="Sign out"] {
     top: max(18px, calc(env(safe-area-inset-top, 0px) + 12px));
   }
+  /* Sign out is hidden on phones, so the profile takes the corner. */
+  button[title="Profile"] { right: 12px; }
 }

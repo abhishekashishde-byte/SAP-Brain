@@ -68,7 +68,7 @@ export function SectionMenu({ dark = true }) {
     <div className={'sn-menu' + (dark ? '' : ' sn-light')} ref={box}>
       <button className="sn-menu-btn" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" /><rect x="4" y="14" width="6" height="6" rx="1.5" /><rect x="14" y="14" width="6" height="6" rx="1.5" /></svg>
-        Sections
+        <span className="sn-menu-t">Sections</span>
       </button>
       {open && (
         <div className="sn-menu-pop" role="menu">

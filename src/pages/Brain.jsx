@@ -2050,7 +2050,6 @@ export default function Brain({ session }) {
   const [docUploadStage, setDocUploadStage]   = useState(null) // 'extracting' | 'indexing' | 'ready' | 'failed' | null
   const [showKnowledge, setShowKnowledge]     = useState(false)
   const [knowledgeEntries, setKnowledgeEntries] = useState([])
-  const [showCapabilities, setShowCapabilities] = useState(false)
   const [pendingFinding, setPendingFinding]       = useState(null)
   const [editedFindingText, setEditedFindingText] = useState('')
   const [rejectedFindingKeys, setRejectedFindingKeys] = useState(() => new Set())
@@ -3303,7 +3302,7 @@ export default function Brain({ session }) {
         @keyframes blob3{0%,100%{transform:translate(-5%,10%) scale(1)}50%{transform:translate(10%,-15%) scale(1.2)}}
         ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:rgba(144,148,155,0.25);border-radius:4px}
         @media(max-width:768px){
-          .main-topbar{padding:0 18px!important;height:68px!important;min-height:68px!important;}
+          .main-topbar{padding:0 54px 0 14px!important;height:68px!important;min-height:68px!important;}
           .chat-input-wrap{padding:10px 14px 16px!important;margin-bottom:0!important;}
           .chat-messages{padding:16px 14px!important;}
           .home-input-dock{left:18px!important;right:18px!important;bottom:calc(env(safe-area-inset-bottom) + 8px)!important;}
@@ -3323,7 +3322,7 @@ export default function Brain({ session }) {
         </div>
 
         {/* Topbar */}
-        <div className="main-topbar" style={{ borderBottom:`1px solid ${isHeroLanding ? '#000000' : t.border}`,display:'flex',alignItems:'center',gap:isMobile?12:8,background: isHeroLanding ? '#000000' : t.topbar,backdropFilter:'blur(10px)',flexShrink:0,position:'relative',zIndex:2,paddingLeft:isMobile?'18px':'12px',paddingRight:isMobile?'18px':'12px',paddingBottom:isMobile?'0':'9px',paddingTop:isMobile?'max(14px, calc(env(safe-area-inset-top) + 10px))':'9px',height:isMobile?'auto':48,minHeight:isMobile?68:48 }}>
+        <div className="main-topbar" style={{ borderBottom:`1px solid ${isHeroLanding ? '#000000' : t.border}`,display:'flex',alignItems:'center',gap:8,background: isHeroLanding ? '#000000' : t.topbar,backdropFilter:'blur(10px)',flexShrink:0,position:'relative',zIndex:2,paddingLeft:isMobile?'14px':'12px',/* room for the pinned profile (and sign-out on desktop) */paddingRight:isMobile?'54px':'96px',paddingBottom:isMobile?'0':'9px',paddingTop:isMobile?'max(14px, calc(env(safe-area-inset-top) + 10px))':'9px',height:isMobile?'auto':48,minHeight:isMobile?68:48 }}>
           <div style={{ display:'flex',alignItems:'center',background:t.surface2,borderRadius:10,padding:2,gap:2,flexShrink:0 }}>
             <button onClick={goHome} title="Chat"
               style={{ display:'flex',alignItems:'center',gap:6,border:'none',borderRadius:8,cursor:'pointer',padding:isMobile?'8px 12px':'6px 10px',fontSize:isMobile?13:12,fontWeight:600,fontFamily:"'Inter','DM Sans',sans-serif",transition:'all 0.15s',
@@ -3357,7 +3356,7 @@ export default function Brain({ session }) {
 
           {/* Persistent quick-access icons — always visible, not just inside an active chat */}
           <div style={{ display:'flex', alignItems:'center', gap:6, flexShrink:0 }}>
-            <button onClick={()=>goChat(null,null,null)} title="New Conversation" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:32,height:32,padding:0,cursor:'pointer',color:t.text3,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,transition:'all 0.15s' }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}><IconPlus size={15}/></button>
+            <button onClick={()=>goChat(null,null,null)} title="New Conversation" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:32,height:32,padding:0,cursor:'pointer',color:t.text3,/* on phones the Chat tab already starts a new chat */display:isMobile?'none':'flex',alignItems:'center',justifyContent:'center',flexShrink:0,transition:'all 0.15s' }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}><IconPlus size={15}/></button>
             <button onClick={()=>{ setShowKnowledge(true); loadKnowledge() }} title="Knowledge Base" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:32,height:32,padding:0,cursor:'pointer',color:t.text3,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,transition:'all 0.15s',position:'relative' }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}>
               <IconBook size={15}/>
               {knowledgeEntries.length > 0 && <span style={{ position:'absolute',top:-4,right:-4,background:'#a6a9ae',color:'white',borderRadius:'50%',width:14,height:14,fontSize:9,display:'flex',alignItems:'center',justifyContent:'center' }}>{knowledgeEntries.length}</span>}
@@ -3369,12 +3368,7 @@ export default function Brain({ session }) {
           {!(view==='chat'||view==='topic')&&<div style={{ flex:1 }}/>}
           {view==='chat'&&messages.some(m=>m.role==='user')&&(
             <>
-              <button onClick={()=>setShowCapabilities(c=>!c)} title="What can Wani do?" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:isMobile?48:undefined,height:isMobile?48:undefined,padding:isMobile?0:'5px 10px',cursor:'pointer',fontSize:isMobile?20:12,color:showCapabilities?'#90949b':t.text3,fontFamily:"'Inter','DM Sans',sans-serif",fontWeight:500,display:'flex',alignItems:'center',justifyContent:'center',gap:4,transition:'all 0.15s',flexShrink:0,borderColor:showCapabilities?'#90949b':t.border }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{if(!showCapabilities){e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}}>{isMobile?'✨':'✨ What can I do?'}</button>
-              <button onClick={()=>{ setShowKnowledge(true); loadKnowledge() }} title="Knowledge Base" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:isMobile?48:undefined,height:isMobile?48:undefined,padding:isMobile?0:'5px 10px',cursor:'pointer',fontSize:isMobile?20:12,color:t.text3,fontFamily:"'Inter','DM Sans',sans-serif",fontWeight:500,display:'flex',alignItems:'center',justifyContent:'center',gap:4,transition:'all 0.15s',flexShrink:0 }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}>
-                <IconBook size={13}/> {!isMobile && 'Knowledge'}
-                {knowledgeEntries.length > 0 && <span style={{ background:'#a6a9ae',color:'white',borderRadius:'50%',width:16,height:16,fontSize:10,display:'flex',alignItems:'center',justifyContent:'center',marginLeft:2 }}>{knowledgeEntries.length}</span>}
-              </button>
-              <button onClick={()=>setShowExport(true)} title="Export" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:isMobile?48:undefined,height:isMobile?48:undefined,padding:isMobile?0:'5px 10px',cursor:'pointer',fontSize:isMobile?20:12,color:t.text3,fontFamily:"'Inter','DM Sans',sans-serif",fontWeight:500,display:'flex',alignItems:'center',justifyContent:'center',gap:4,transition:'all 0.15s',flexShrink:0 }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}>{isMobile?'↓':'↓ Export'}</button>
+              <button onClick={()=>setShowExport(true)} title="Export" aria-label="Download this chat" style={{ background:'none',border:`1.5px solid ${t.border}`,borderRadius:10,width:isMobile?36:undefined,height:isMobile?36:undefined,padding:isMobile?0:'5px 10px',cursor:'pointer',fontSize:isMobile?20:12,color:t.text3,fontFamily:"'Inter','DM Sans',sans-serif",fontWeight:500,display:'flex',alignItems:'center',justifyContent:'center',gap:4,transition:'all 0.15s',flexShrink:0 }} onMouseEnter={e=>{e.currentTarget.style.borderColor='#90949b';e.currentTarget.style.color='#90949b'}} onMouseLeave={e=>{e.currentTarget.style.borderColor=t.border;e.currentTarget.style.color=t.text3}}>{isMobile?'↓':'↓ Export'}</button>
               {/* Generate Test Cases — only shown for project conversations */}
               {activeConv?.is_project && (
                 <button
@@ -3384,7 +3378,7 @@ export default function Brain({ session }) {
                   onMouseEnter={e=>{e.currentTarget.style.background='rgba(144,148,155,0.18)';e.currentTarget.style.borderColor='#90949b'}}
                   onMouseLeave={e=>{e.currentTarget.style.background='linear-gradient(135deg,rgba(144,148,155,0.12),rgba(166,169,174,0.08))';e.currentTarget.style.borderColor='rgba(144,148,155,0.4)'}}
                 >
-                  🧪 {isMobile?'Test Cases':'Generate Test Cases'}
+                  🧪{isMobile?'':' Generate Test Cases'}
                 </button>
               )}
             </>
@@ -3926,42 +3920,6 @@ export default function Brain({ session }) {
         </div>
       )}
 
-      {/* Capability Discovery Panel */}
-      {showCapabilities && (
-        <div style={{ position:'fixed', top:64, right:16, width:'min(320px,90vw)', background:t.surface, border:`1px solid ${t.border}`, borderRadius:16, padding:20, zIndex:150, boxShadow:'0 8px 32px rgba(0,0,0,0.25)' }}>
-          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:14 }}>
-            <div style={{ fontSize:14, fontWeight:700, color:t.text }}>✨ What Wani can create</div>
-            <button onClick={()=>setShowCapabilities(false)} style={{ background:'none', border:'none', color:t.text4, cursor:'pointer', fontSize:18 }}>✕</button>
-          </div>
-          <div style={{ fontSize:12, color:t.text4, marginBottom:12 }}>Just describe what you need — Wani understands and delivers.</div>
-          {[
-            { icon:'📋', label:'Functional Spec', hint:'Generate a functional specification for any SAP process' },
-            { icon:'⚙️', label:'Technical Spec', hint:'Generate a developer technical specification from a process or FS' },
-            { icon:'🧪', label:'Test Cases', hint:'Generate SAP test cases and test scripts' },
-            { icon:'⚠️', label:'Gap Analysis', hint:'Find what is missing from a spec, process, or implementation' },
-            { icon:'🗓️', label:'Workshop Plan', hint:'Create a workshop agenda, questions, and decision points' },
-            { icon:'📄', label:'SAP Form Spec', hint:'Specify Adobe/SmartForms with NACE trigger and field mapping' },
-            { icon:'📱', label:'Fiori App Suggestions', hint:'Get Fiori app recommendations for a process or role' },
-            { icon:'🔴', label:'Error Analysis', hint:'Paste any SAP error or dump — get root cause and fix steps' },
-            { icon:'🔬', label:'Code Analysis', hint:'Paste ABAP code — get 7-dimension analysis and action buttons' },
-          ].map(item => (
-            <div key={item.label}
-              onClick={() => { setInput(`${item.hint}`); setShowCapabilities(false); setTimeout(()=>inputRef.current?.focus(),100) }}
-              style={{ display:'flex', alignItems:'flex-start', gap:10, padding:'8px 10px', borderRadius:10, cursor:'pointer', marginBottom:4, transition:'background 0.15s' }}
-              onMouseEnter={e=>e.currentTarget.style.background='rgba(166,169,174,0.08)'}
-              onMouseLeave={e=>e.currentTarget.style.background='transparent'}>
-              <span style={{ fontSize:16, flexShrink:0, marginTop:1 }}>{item.icon}</span>
-              <div>
-                <div style={{ fontSize:13, fontWeight:600, color:t.text, marginBottom:2 }}>{item.label}</div>
-                <div style={{ fontSize:11, color:t.text4, lineHeight:1.4 }}>{item.hint}</div>
-              </div>
-            </div>
-          ))}
-          <div style={{ marginTop:12, paddingTop:12, borderTop:`1px solid ${t.border}`, fontSize:11, color:t.text4, textAlign:'center' }}>
-            Or just type naturally — Wani understands intent automatically
-          </div>
-        </div>
-      )}
 
       {/* Knowledge Base Panel */}
       {showKnowledge && (

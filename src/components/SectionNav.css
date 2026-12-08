@@ -35,3 +35,4 @@
 .sn-light .sn-menu-pop a:hover{background:#f3f0e8}
 .sn-light .sn-menu-pop small{color:#6f6a60}
 @media (max-width:760px){.sn-menu-pop{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;width:auto}}
+@media(max-width:379px){.sn-menu-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
