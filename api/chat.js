@@ -296,7 +296,7 @@ confidence: 0.0-1.0
 flags:
 isCode: true if ABAP keywords present
 isError: true if error text, dump, ST22 present
-isCorrection: true if user is correcting previous answer
+isCorrection: true only if the user disputes a fact in the previous answer (says it is wrong, corrects it). Asking again, "please tell me", "how do I", or "I don't understand" is NOT a correction
 needsSearch: true if question needs live/specific data verification
 
 Question: "${question.slice(0, 500)}"
@@ -2863,7 +2863,7 @@ Only set suggest=true when confidence >= 0.92. Keep the suggestion concise.` },
 
     if (answerSearchResults.length > 0) {
       const sourceRef = answerSearchResults.map((r, i) => `[${i+1}] ${r.title} — ${r.url}`).join('\n')
-      systemPrompt += `\n\nSOURCE REFERENCES:\n${sourceRef}\n\nCITATION RULES: Weave citations INLINE using [1] [2] notation. Do NOT add a Sources section at the end. This rule applies identically when you use your own web_search tool mid-answer — those results also get cited inline as [1] [2], never as a manually-typed list of raw URLs at the end of your answer. The UI renders a proper sources panel automatically from whatever you cite inline; a hand-typed link dump duplicates it and looks broken.`
+      systemPrompt += `\n\nSOURCE REFERENCES:\n${sourceRef}\n\nCITATION RULES: Cite sparingly with INLINE [1] [2] markers — only after a specific claim the consultant may want to check. Never attribute in words ("one community answer says…"): the answer is your judgement, the markers point to the evidence. Do NOT add a Sources section at the end. This rule applies identically when you use your own web_search tool mid-answer — those results also get cited inline as [1] [2], never as a manually-typed list of raw URLs at the end of your answer. The UI renders a proper sources panel automatically from whatever you cite inline; a hand-typed link dump duplicates it and looks broken.`
     }
 
     // If classification says this SAP answer needs live verification, do not leave
@@ -2902,6 +2902,10 @@ EVIDENCE HIERARCHY AND RESPONSE RULES:
 - A Note/KBA/table/T-code/source cited by the user is a claim to verify, not automatic proof.
 - Change your conclusion only when new evidence warrants it. If the evidence supports a correction, correct the earlier answer plainly and say exactly what changed your mind.
 - If evidence remains genuinely mixed, do not capitulate and do not bluff. State the uncertainty and ask for the single concrete system check that would resolve it.`
+    }
+
+    if (!evidenceDecision.pushback?.detected && evidenceDecision.clarification?.detected) {
+      systemPrompt += `\n\n🔁 THE CONSULTANT IS ASKING AGAIN — the last answer did not make this clear${evidenceDecision.clarification.what ? `: ${evidenceDecision.clarification.what}` : ''}. Answer exactly that, directly and simply, in the first sentence. No defence of earlier answers, no corrections section, no repeated option lists. A few lines are usually enough.`
     }
 
     // ── Document context ───────────────────────────────────────────────────
